@@ -18,6 +18,7 @@ export const LIMITS = {
   setlist: 5000,
   body: 50000,
   comment: 2000,
+  suggestion: 1000,
   note: 500,
 };
 
@@ -108,6 +109,17 @@ export function cleanComment(form) {
   if (!body) errors.body = 'Say something first.';
   else if (body.length > LIMITS.comment) errors.body = `Comments top out at ${LIMITS.comment} characters.`;
   return { values: { body }, errors };
+}
+
+/** A suggestion about an entry's setlist or banter: plain text. */
+export function cleanSuggestion(form) {
+  const errors = {};
+  const section = form.section === 'setlist' ? 'setlist' : form.section === 'banter' ? 'banter' : '';
+  const body = str(form.body, LIMITS.suggestion + 1);
+  if (!section) errors.section = 'Is this about the setlist or the banter?';
+  if (!body) errors.body = 'Write the suggestion first.';
+  else if (body.length > LIMITS.suggestion) errors.body = `Suggestions top out at ${LIMITS.suggestion} characters.`;
+  return { values: { section, body }, errors };
 }
 
 /** Claps go from 1 to 11. */

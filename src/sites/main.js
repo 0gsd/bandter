@@ -9,17 +9,18 @@ import * as commentsDb from '../data/comments.js';
 import * as usersDb from '../data/users.js';
 import * as subsDb from '../data/subscriptions.js';
 import * as fliersDb from '../data/fliers.js';
-import { crowdmates, billmates, applyMateAction, DECLINES_BEFORE_TAFLOC } from '../data/mates.js';
+import { crowdmates, billmates, suggesters, applyMateAction, DECLINES_BEFORE_TAFLOC } from '../data/mates.js';
+import * as suggestionsDb from '../data/suggestions.js';
 import { cached } from '../lib/cache.js';
 import { defaultShortlink } from '../lib/slug.js';
 import { renderBanter } from '../lib/markdown.js';
 import { diffVersions } from '../lib/history.js';
 import {
-  cleanBandDetails, cleanRegistration, cleanEntry, cleanComment, cleanClaps, cleanString, hasErrors,
+  cleanBandDetails, cleanRegistration, cleanEntry, cleanComment, cleanSuggestion, cleanClaps, cleanString, hasErrors,
 } from '../lib/validate.js';
 import { errorPage } from '../views/common.js';
 import * as views from '../views/main.js';
-import { crowdmatesPage, billmatesPage, taflocPage } from '../views/mates.js';
+import { crowdmatesPage, billmatesPage, taflocPage, suggestionsPage } from '../views/mates.js';
 import { bandFeed } from '../views/feed.js';
 
 const BAND = ':band{[a-z][a-z0-9-]*}';
@@ -137,7 +138,10 @@ export default function mainRoutes(app) {
       bandsDb.listApprovedBands(),
       bandSlugsOf(user.uid, user),
     ]);
-    const hidden = new Set((await Promise.all(mine.map((slug) => billmates.blockersOf(slug)))).flat());
+    const hidden = new Set([
+      ...(await Promise.all(mine.map((slug) => billmates.blockersOf(slug)))).flat(),
+      ...(await suggesters.blockersOf(user.uid)),
+    ]);
     const bySlug = new Map(approved.map((b) => [b.slug, b]));
     const bands = slugs.map((slug) => bySlug.get(slug)).filter((b) => b && !hidden.has(b.slug));
     const entries = bands.length ? await entriesDb.entriesFromBands(bands.map((b) => b.slug), limit) : [];
@@ -314,15 +318,16 @@ export default function mainRoutes(app) {
     if (mustEdit && !canEdit) {
       return user ? c.html(errorPage(c, { status: 403 }), 403) : requireUser(c);
     }
-    // TAFLOC: if this band has turned away a band the viewer runs, the viewer
+    // TAFLOC: if this band has turned away the viewer (as a fan whose suggestions
+    // it kept declining) or a band the viewer runs, the viewer
     // doesn't get to see it (blog, entries, history, feed): signed in, or signed
     // out on a browser they have signed in on.
     const viewer = blockedAs(c);
     if (viewer && !canEdit && !user?.isAdmin) {
       const mine = await bandSlugsOf(viewer, user);
-      if (mine.length && (await billmates.hasTaflocdAny(band.slug, mine))) {
-        return c.html(errorPage(c, { status: 404 }), 404);
-      }
+      const turnedAway = (await suggesters.hasTaflocd(band.slug, viewer))
+        || (mine.length > 0 && (await billmates.hasTaflocdAny(band.slug, mine)));
+      if (turnedAway) return c.html(errorPage(c, { status: 404 }), 404);
     }
     return { band, canEdit };
   }
@@ -411,6 +416,7 @@ export default function mainRoutes(app) {
       billmates.blockersOf(band.slug),
     ]);
     const declines = await billmates.declineCounts(band.slug, lists.incoming);
+    const [billInvites, billsOn] = await Promise.all([entriesDb.billInvitesFor(band.slug), entriesDb.billsWith(band.slug)]);
     const bySlug = new Map(approved.map((b) => [b.slug, b]));
     const toBands = (slugs) => slugs.map((slug) => bySlug.get(slug)).filter(Boolean);
     // Not askable: ourselves, anyone already on a list, anyone we TAFLOC'd, anyone who TAFLOC'd us.
@@ -423,6 +429,10 @@ export default function mainRoutes(app) {
       taflocd: toBands(taflocdSlugs),
       taflocable: new Set(lists.incoming.filter((slug) => declines.get(slug) >= DECLINES_BEFORE_TAFLOC)),
       candidates: approved.filter((b) => !taken.has(b.slug)),
+      // Shows other bands have put this band on (only from bands that are live).
+      billInvites: billInvites.filter((e) => bySlug.has(e.band)),
+      billsOn: billsOn.filter((e) => bySlug.has(e.band)),
+      bandNames: new Map(approved.map((b) => [b.slug, b.name])),
       error: c.req.query('oops') || '',
     }));
   });
@@ -611,7 +621,27 @@ export default function mainRoutes(app) {
     const comments = allComments.filter((comment) => !hiddenFromMe.includes(comment.uid));
     // Band members don't get to clap for their own shows.
     const canClap = Boolean(user) && !bandsDb.isBandAdmin(user, band);
-    return c.html(views.entryPage(c, { band, entry, comments, myClaps, canEdit, canClap, years, neighbours, ...extra }), status);
+
+    // Suggestions: the band sees what's waiting on this entry; a fan sees their own.
+    const waiting = canEdit ? (await suggestionsDb.openForBand(band.slug)).filter((sg) => sg.slug === entry.slug) : [];
+    const suggestions = { waiting, taflocable: await taflocableSuggesters(band, waiting), mine: [] };
+    if (user && !canEdit) suggestions.mine = await suggestionsDb.mineForEntry(entry, user.uid);
+
+    // The bill: other bands on this show. Pending ones are only shown to the band itself.
+    const approved = await bandsDb.listApprovedBands();
+    const bySlug = new Map(approved.map((b) => [b.slug, b]));
+    const toBands = (slugs) => (slugs || []).map((slug) => bySlug.get(slug)).filter(Boolean);
+    const onBill = new Set([band.slug, ...(entry.bill || []), ...(entry.billPending || [])]);
+    const bill = {
+      accepted: toBands(entry.bill),
+      pending: canEdit ? toBands(entry.billPending) : [],
+      candidates: canEdit ? approved.filter((b) => !onBill.has(b.slug)) : [],
+    };
+
+    return c.html(
+      views.entryPage(c, { band, entry, comments, myClaps, canEdit, canClap, years, neighbours, suggestions, bill, ...extra }),
+      status,
+    );
   };
 
   app.get(`/${BAND}/${ENTRY}`, async (c) => {
@@ -660,6 +690,130 @@ export default function mainRoutes(app) {
       errors.body = result.error;
     }
     return entryPage(c, loaded, { commentError: errors.body, commentDraft: values.body }, 400);
+  });
+
+  /* ---------- suggestions: a fan's note to the band about an entry ---------- */
+
+  /** Fan names (from these suggestions) the band has already said No Thanks to twice. */
+  async function taflocableSuggesters(band, list) {
+    const uids = [...new Set(list.map((sg) => sg.uid))];
+    const declines = await suggesters.declineCounts(band.slug, uids);
+    return new Set(list.filter((sg) => declines.get(sg.uid) >= DECLINES_BEFORE_TAFLOC).map((sg) => sg.fanName));
+  }
+
+  // Leave a suggestion. Any signed-in fan except the band's own admins (they can just edit).
+  app.post(`/${BAND}/${ENTRY}/suggestions`, async (c) => {
+    const loaded = await loadEntry(c);
+    if (loaded instanceof Response) return loaded;
+    const user = requireUser(c);
+    if (user instanceof Response) return user;
+    const { band, entry, canEdit } = loaded;
+    const here = `/${band.slug}/${entry.slug}`;
+    if (canEdit || entry.status !== 'published') return c.redirect(here);
+    const { values, errors } = cleanSuggestion(await c.req.parseBody());
+    let problem = errors.section || errors.body;
+    if (!problem) problem = (await suggestionsDb.addSuggestion(entry, user, values.section, values.body)).error;
+    if (problem) return entryPage(c, loaded, { suggestError: problem, suggestDraft: values }, 400);
+    return c.redirect(`${here}?suggested=1#suggest`);
+  });
+
+  // The band's inbox: everything waiting, across all its entries.
+  app.get(`/${BAND}/suggestions`, async (c) => {
+    const loaded = await loadBand(c, { mustEdit: true });
+    if (loaded instanceof Response) return loaded;
+    const { band } = loaded;
+    const [waiting, taflocdUids] = await Promise.all([suggestionsDb.openForBand(band.slug), suggesters.taflocdBy(band.slug)]);
+    const [taflocable, taflocd] = await Promise.all([taflocableSuggesters(band, waiting), usersDb.getUsers(taflocdUids)]);
+    return c.html(suggestionsPage(c, { band, waiting, taflocable, taflocd, error: c.req.query('oops') || '' }));
+  });
+
+  // "TAFLOC?" on a suggester leads here first.
+  app.get(`/${BAND}/suggestions/tafloc`, async (c) => {
+    const loaded = await loadBand(c, { mustEdit: true });
+    if (loaded instanceof Response) return loaded;
+    const { band } = loaded;
+    const inbox = `/${band.slug}/suggestions`;
+    const fan = await usersDb.getUserByFanName(cleanString(c.req.query('fan'), 40));
+    const declines = fan ? (await suggesters.declineCounts(band.slug, [fan.uid])).get(fan.uid) : 0;
+    if (!fan || declines < DECLINES_BEFORE_TAFLOC) return c.redirect(`${inbox}?oops=early`);
+    return c.html(taflocPage(c, { kind: 'suggester', name: fan.fanName, action: `${inbox}/tafloc`, fields: { fan: fan.fanName }, cancel: inbox, band }));
+  });
+
+  // TAFLOC a fan whose suggestions the band has declined twice, or let one back in.
+  app.post(`/${BAND}/suggestions/tafloc`, async (c) => {
+    const loaded = await loadBand(c, { mustEdit: true });
+    if (loaded instanceof Response) return loaded;
+    const { band } = loaded;
+    const inbox = `/${band.slug}/suggestions`;
+    const form = await c.req.parseBody();
+    const fan = await usersDb.getUserByFanName(cleanString(form.fan, 40));
+    if (!fan) return c.redirect(`${inbox}?oops=early`);
+    if (form.action === 'untafloc') {
+      await suggesters.untafloc(band.slug, fan.uid);
+      return c.redirect(inbox);
+    }
+    const declines = (await suggesters.declineCounts(band.slug, [fan.uid])).get(fan.uid);
+    if (declines < DECLINES_BEFORE_TAFLOC) return c.redirect(`${inbox}?oops=early`);
+    await suggesters.block(band.slug, fan.uid);
+    await suggestionsDb.declineAllFrom(band.slug, fan.uid);
+    return c.redirect(inbox);
+  });
+
+  // Clear one suggestion: Thanks or No Thanks. (Acting on it is up to the band: edit the entry.)
+  app.post(`/${BAND}/suggestions/:id`, async (c) => {
+    const loaded = await loadBand(c, { mustEdit: true });
+    if (loaded instanceof Response) return loaded;
+    const { band } = loaded;
+    const form = await c.req.parseBody();
+    const suggestion = await suggestionsDb.getSuggestion(c.req.param('id'));
+    if (!suggestion || suggestion.band !== band.slug) return c.html(errorPage(c, { status: 404 }), 404);
+    const thanks = form.action === 'thanks';
+    if (await suggestionsDb.resolveSuggestion(suggestion.id, thanks ? 'thanked' : 'declined')) {
+      if (!thanks) await suggesters.noteDecline(band.slug, suggestion.uid);
+    }
+    const entryPath = `/${band.slug}/${suggestion.slug}`;
+    return c.redirect(form.back === entryPath ? `${entryPath}#suggestions` : `/${band.slug}/suggestions`);
+  });
+
+  /* ---------- the bill: other bands on the same show ---------- */
+
+  // The entry's band adds or removes a band on this show's bill.
+  app.post(`/${BAND}/${ENTRY}/bill`, async (c) => {
+    const loaded = await loadEntry(c, { mustEdit: true });
+    if (loaded instanceof Response) return loaded;
+    const { band, entry } = loaded;
+    const here = `/${band.slug}/${entry.slug}`;
+    const form = await c.req.parseBody();
+    const other = await bandsDb.getBand(cleanString(form.other, 40));
+    if (!other || other.slug === band.slug) return c.redirect(`${here}#bill`);
+    if (form.action === 'remove') {
+      await entriesDb.removeFromBill(band.slug, entry.slug, other.slug);
+      return c.redirect(`${here}#bill`);
+    }
+    // Can't invite a band that isn't live, or when either band has turned the other away.
+    const blocked = other.status !== 'approved'
+      || (await billmates.hasTaflocd(other.slug, band.slug))
+      || (await billmates.hasTaflocd(band.slug, other.slug));
+    if (!blocked) {
+      // Billmates have already said yes to each other; everyone else gets asked.
+      const accepted = (await billmates.relationship(band.slug, other.slug)) === 'mates';
+      await entriesDb.addToBill(band.slug, entry.slug, other.slug, { accepted });
+    }
+    return c.redirect(`${here}#bill`);
+  });
+
+  // The invited band answers (or later takes itself off). Acts as the band in the URL.
+  app.post(`/${BAND}/billmates/bill`, async (c) => {
+    const loaded = await loadBand(c, { mustEdit: true });
+    if (loaded instanceof Response) return loaded;
+    const { band } = loaded;
+    const form = await c.req.parseBody();
+    const host = cleanString(form.host, 40);
+    const slug = cleanString(form.entry, 120);
+    if (form.action === 'accept') await entriesDb.answerBill(host, slug, band.slug, true);
+    else if (form.action === 'reject') await entriesDb.answerBill(host, slug, band.slug, false);
+    else if (form.action === 'leave') await entriesDb.removeFromBill(host, slug, band.slug).catch(() => {});
+    return c.redirect(`/${band.slug}/billmates#bills`);
   });
 
   /* ---------- fliers ---------- */

@@ -260,6 +260,64 @@ export async function setFlier(band, slug, flier) {
   entryChanged(band);
 }
 
+/* ---------- the bill: other bands that played the same show ---------- */
+//
+// An entry can name the other bands on the bill. Each one has to approve
+// before its name appears (`billPending` → `bill`), unless the two bands are
+// already billmates, in which case the caller adds it as accepted straight
+// away. This is about one show; it never touches the billmates list.
+
+/** Most bands a single entry can list. */
+export const BILL_MAX = 10;
+
+/** Add `other` to an entry's bill: accepted at once, or waiting for their approval. */
+export async function addToBill(band, slug, other, { accepted }) {
+  const ref = entries.doc(entryId(band, slug));
+  return db.runTransaction(async (tx) => {
+    const entry = (await tx.get(ref)).data();
+    if (!entry) return false;
+    const bill = entry.bill || [];
+    const pending = entry.billPending || [];
+    if (bill.includes(other) || pending.includes(other)) return true;
+    if (bill.length + pending.length >= BILL_MAX) return false;
+    tx.update(ref, accepted ? { bill: [...bill, other] } : { billPending: [...pending, other] });
+    return true;
+  });
+}
+
+/** `other` answers an invitation: yes moves it onto the bill, no drops it. */
+export async function answerBill(band, slug, other, accept) {
+  const ref = entries.doc(entryId(band, slug));
+  await db.runTransaction(async (tx) => {
+    const entry = (await tx.get(ref)).data();
+    if (!entry?.billPending?.includes(other)) return;
+    tx.update(ref, {
+      billPending: FieldValue.arrayRemove(other),
+      ...(accept ? { bill: FieldValue.arrayUnion(other) } : {}),
+    });
+  });
+}
+
+/** Take `other` off an entry's bill, accepted or not. Either band may do this. */
+export async function removeFromBill(band, slug, other) {
+  await entries.doc(entryId(band, slug)).update({
+    bill: FieldValue.arrayRemove(other),
+    billPending: FieldValue.arrayRemove(other),
+  });
+}
+
+/** Entries that have asked `band` onto their bill and are waiting for an answer. */
+export async function billInvitesFor(band) {
+  const snap = await entries.where('billPending', 'array-contains', band).get();
+  return snap.docs.map((d) => d.data());
+}
+
+/** Entries (by other bands) whose bill `band` is on. */
+export async function billsWith(band) {
+  const snap = await entries.where('bill', 'array-contains', band).limit(100).get();
+  return snap.docs.map((d) => d.data()).sort((a, b) => b.showDate.localeCompare(a.showDate));
+}
+
 /** Delete a draft that was never published. Published entries keep their history. */
 export async function deleteDraft(band, slug) {
   const ref = entries.doc(entryId(band, slug));

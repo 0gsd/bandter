@@ -21,6 +21,7 @@
 //
 //   crowdmatesTurnaways/{by}_{other}   { by, other, declines, tafloc, taflocAt }
 //   billmatesTurnaways/{by}_{other}
+//   suggestersTurnaways/{band}_{uid}   a band turning away a fan (see suggestions.js)
 //
 // After two declines, a third request can be TAFLOC'd. From then on `other`
 // can't ask again, and the routes stop showing them `by`'s profile or blog.
@@ -41,11 +42,71 @@ export const TAFLOC_MEANS = 'Turn Away For Lack Of Chill / Class / Composure / C
  *   incoming = they asked me; outgoing = I asked them
  */
 
+/**
+ * The turn-away bookkeeping on its own: how often `by` has said no to `other`,
+ * and whether `by` has TAFLOC'd them. Used by both mate lists, and by bands
+ * turning away fans whose suggestions they keep declining.
+ */
+function turnawayStore(collectionName) {
+  const turnaways = db.collection(`${collectionName}Turnaways`);
+  const turnRef = (by, other) => turnaways.doc(`${by}_${other}`);
+
+  /** How many times `me` has declined each of `others`. Returns Map(other → count). */
+  async function declineCounts(me, others) {
+    if (!others.length) return new Map();
+    const snaps = await db.getAll(...others.map((other) => turnRef(me, other)));
+    return new Map(snaps.map((snap, i) => [others[i], snap.data()?.declines || 0]));
+  }
+
+  /** Record one more "no" from `by` to `other`. */
+  async function noteDecline(by, other) {
+    await turnRef(by, other).set({ by, other, declines: FieldValue.increment(1) }, { merge: true });
+  }
+
+  /** `by` TAFLOCs `other`. The caller decides whether that is allowed yet. */
+  async function block(by, other) {
+    await turnRef(by, other).set({ by, other, tafloc: true, taflocAt: FieldValue.serverTimestamp() }, { merge: true });
+  }
+
+  /** `me` lets `other` back in, with a clean slate. */
+  async function untafloc(me, other) {
+    const snap = await turnRef(me, other).get();
+    if (snap.data()?.tafloc) await turnRef(me, other).set({ by: me, other, tafloc: false, declines: 0 });
+  }
+
+  /** Has `by` TAFLOC'd `target`? */
+  async function hasTaflocd(by, target) {
+    if (!by || !target || by === target) return false;
+    return (await turnRef(by, target).get()).data()?.tafloc === true;
+  }
+
+  /** Has `by` TAFLOC'd any of `targets`? (A fan may run several bands.) */
+  async function hasTaflocdAny(by, targets) {
+    const others = targets.filter((t) => t && t !== by);
+    if (!others.length) return false;
+    const snaps = await db.getAll(...others.map((target) => turnRef(by, target)));
+    return snaps.some((snap) => snap.data()?.tafloc === true);
+  }
+
+  /** Everyone `me` has TAFLOC'd. */
+  async function taflocdBy(me) {
+    const snap = await turnaways.where('by', '==', me).where('tafloc', '==', true).get();
+    return snap.docs.map((d) => d.data().other);
+  }
+
+  /** Everyone who has TAFLOC'd `target` (so their things can be hidden from `target`). */
+  async function blockersOf(target) {
+    const snap = await turnaways.where('other', '==', target).where('tafloc', '==', true).get();
+    return snap.docs.map((d) => d.data().by);
+  }
+
+  return { turnRef, declineCounts, noteDecline, block, untafloc, hasTaflocd, hasTaflocdAny, taflocdBy, blockersOf };
+}
+
 function mateStore(collectionName) {
   const col = db.collection(collectionName);
   const ref = (x, y) => col.doc([x, y].sort().join('_'));
-  const turnaways = db.collection(`${collectionName}Turnaways`);
-  const turnRef = (by, other) => turnaways.doc(`${by}_${other}`);
+  const { turnRef, declineCounts, untafloc, hasTaflocd, hasTaflocdAny, taflocdBy, blockersOf } = turnawayStore(collectionName);
 
   /** How do `me` and `other` stand? */
   async function relationship(me, other) {
@@ -130,13 +191,6 @@ function mateStore(collectionName) {
 
   /* ----- TAFLOC ----- */
 
-  /** How many times `me` has declined each of `others`. Returns Map(other → count). */
-  async function declineCounts(me, others) {
-    if (!others.length) return new Map();
-    const snaps = await db.getAll(...others.map((other) => turnRef(me, other)));
-    return new Map(snaps.map((snap, i) => [others[i], snap.data()?.declines || 0]));
-  }
-
   /** May `me` TAFLOC `other` right now? Only on a request that follows two declines. */
   async function canTafloc(me, other) {
     if (me === other) return false;
@@ -154,38 +208,6 @@ function mateStore(collectionName) {
     return true;
   }
 
-  /** `me` lets `other` back in, with a clean slate. */
-  async function untafloc(me, other) {
-    const snap = await turnRef(me, other).get();
-    if (snap.data()?.tafloc) await turnRef(me, other).set({ by: me, other, tafloc: false, declines: 0 });
-  }
-
-  /** Has `by` TAFLOC'd `target`? */
-  async function hasTaflocd(by, target) {
-    if (!by || !target || by === target) return false;
-    return (await turnRef(by, target).get()).data()?.tafloc === true;
-  }
-
-  /** Has `by` TAFLOC'd any of `targets`? (A fan may run several bands.) */
-  async function hasTaflocdAny(by, targets) {
-    const others = targets.filter((t) => t && t !== by);
-    if (!others.length) return false;
-    const snaps = await db.getAll(...others.map((target) => turnRef(by, target)));
-    return snaps.some((snap) => snap.data()?.tafloc === true);
-  }
-
-  /** Everyone `me` has TAFLOC'd. */
-  async function taflocdBy(me) {
-    const snap = await turnaways.where('by', '==', me).where('tafloc', '==', true).get();
-    return snap.docs.map((d) => d.data().other);
-  }
-
-  /** Everyone who has TAFLOC'd `target` (so their things can be hidden from `target`). */
-  async function blockersOf(target) {
-    const snap = await turnaways.where('other', '==', target).where('tafloc', '==', true).get();
-    return snap.docs.map((d) => d.data().by);
-  }
-
   return {
     relationship, list, request, accept, remove,
     declineCounts, canTafloc, tafloc, untafloc, hasTaflocd, hasTaflocdAny, taflocdBy, blockersOf,
@@ -197,6 +219,12 @@ export const crowdmates = mateStore('crowdmates');
 
 /** Band ↔ band. Ids are band slugs. */
 export const billmates = mateStore('billmates');
+
+/**
+ * Band → fan. Not a mate list: a band counts the suggestions it has declined
+ * from a fan, and can TAFLOC that fan. `by` is a band slug, `other` a user uid.
+ */
+export const suggesters = turnawayStore('suggesters');
 
 /**
  * Apply a form's action to a mate store.

@@ -35,6 +35,7 @@ sign-in. There is no build step and no client-side framework.
 /<band>/drafts            drafts (band admins)
 /<band>/settings          band details and admin e-mails (band admins)
 /<band>/billmates         the band's billmates and requests (band admins)
+/<band>/suggestions       fans' suggestions waiting for the band (band admins)
 /<band>/<entry>           one entry, its claps and comments
 /<band>/<entry>/edit      edit (band admins)
 /<band>/<entry>/history   every published version, with diffs
@@ -99,6 +100,7 @@ goes through `src/data/*` using the Admin SDK.
 | `comments/{id}` | `entryId`, `uid`, `fanName`, `body` | Plain text |
 | *(Cloud Storage)* `fliers/{band}/{entry}/{id}/` | `original.<ext>`, `preview.webp` | The entry's `flier` field describes it |
 | `shortlinks/{band}.{short}` | `band`, `slug` | Keeps an entry's short link unique within its band |
+| `suggestions/{id}` | `band`, `slug`, `section`, `body`, `uid`, `status` | A fan's private note to the band; `open` → `thanked` / `declined` |
 | `subscriptions/{uid}_{band}` | `uid`, `band` | A fan follows a band; feeds `/me/feed` |
 | `crowdmates/{uidA}_{uidB}` | `members`, `status`, `requestedBy` | Fan ↔ fan |
 | `billmates/{slugA}_{slugB}` | `members`, `status`, `requestedBy` | Band ↔ band |
@@ -127,6 +129,20 @@ Separate from both lists above: a fan can **subscribe** to a band (one-way, inst
 approval) and reads those bands' new entries at `/me/feed`, an in-app feed reader. The
 band sees a subscriber count, never who. Stored as `subscriptions/{uid}_{band}`.
 
+### Suggestions
+
+Any signed-in fan (other bands' admins included, as fans) can leave a band a note about
+an entry's setlist or banter. It is private to the band, it is not a conversation, and
+nothing is applied automatically: an admin edits the entry if they agree and clears the
+note with **Thanks** or **No Thanks**; the fan sees which. Stored in `suggestions/{id}`.
+
+### Who else was on the bill
+
+An entry can list other registered bands that played the same show (`bill` on the entry);
+their names appear under the title, linking to their blogs. Each band has to approve
+first (`billPending` until then) on its billmates page, except that existing billmates
+are approved automatically. This is per show and never changes the billmates list.
+
 #### TAFLOC (the block)
 
 *Turn Away For Lack Of Chill / Class / Composure / Common-decency.* Each time one side
@@ -138,6 +154,10 @@ button, which leads to a confirmation page. Once TAFLOC'd, the other side:
 - gets "no such page" for the blocker: a fan's profile and comments, or a band's blog,
   entries, history and feed (for everyone who runs the turned-away band);
 - isn't told, and can be let back in later with a clean slate.
+
+The same goes for suggestions, band to fan: after two No Thanks to the same fan, their
+next suggestion can be TAFLOC'd (`suggestersTurnaways/{band}_{uid}`). That fan can no
+longer suggest, or see the band's blog.
 
 Whoever moderates an entry (its band's admins) and site admins still see everything.
 

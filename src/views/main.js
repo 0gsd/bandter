@@ -9,7 +9,8 @@ import { fliersEnabled, flierUrls, FLIER_ACCEPT, FLIER_FORMATS } from '../data/f
 import {
   html, raw, layout, siteTabs, box, avatar, odometer, plural, hueOf, bandBanner, bandCrumbs,
 } from './common.js';
-import { mateGrid, crowdmateControl, billmatesBox, billmateOfferBox } from './mates.js';
+import { mateGrid, crowdmateControl, billmatesBox, billmateOfferBox, suggestionCard } from './mates.js';
+import { SECTIONS } from '../data/suggestions.js';
 
 /* ========== shared pieces ========== */
 
@@ -556,6 +557,7 @@ function adminBox(band, extraLinks = '') {
       ${extraLinks}
       <li><a href="/${band.slug}/new">New entry</a></li>
       <li><a href="/${band.slug}/drafts">Drafts</a></li>
+      <li><a href="/${band.slug}/suggestions">Suggestions</a></li>
       <li><a href="/${band.slug}/billmates">Billmates</a></li>
       <li><a href="/${band.slug}/settings">Band settings</a></li>
     </ul>`,
@@ -788,6 +790,94 @@ function clapometer(c, { band, entry, myClaps, canClap }) {
     </section>`;
 }
 
+/** Band admins: who else was on this show's bill, with add and remove. */
+function billBox(band, entry, bill) {
+  const url = `/${band.slug}/${entry.slug}/bill`;
+  const remove = (b) => html`<form class="inline-form" method="post" action="${url}">
+    <input type="hidden" name="action" value="remove"><input type="hidden" name="other" value="${b.slug}">
+    <button class="linkbtn linkbtn--danger" type="submit">remove</button>
+  </form>`;
+  return html`<div id="bill">${box(
+    'On the bill',
+    html`
+      ${bill.accepted.length || bill.pending.length
+        ? html`<ul class="plainlist">
+            ${bill.accepted.map((b) => html`<li><a href="/${b.slug}/"><strong>${b.name}</strong></a> <span class="status status--approved">on</span> ${remove(b)}</li>`)}
+            ${bill.pending.map((b) => html`<li><a href="/${b.slug}/"><strong>${b.name}</strong></a> <span class="status status--pending">asked</span> ${remove(b)}</li>`)}
+          </ul>`
+        : html`<p class="small muted">Played with other bands on bandter? Add them and their names go under the title.</p>`}
+      ${bill.candidates.length
+        ? html`<form method="post" action="${url}">
+            <input type="hidden" name="action" value="add">
+            <p><label class="visually-hidden" for="bill-other">Band</label>
+              <select id="bill-other" name="other" required>
+                <option value="">Add a band&hellip;</option>
+                ${bill.candidates.map((b) => html`<option value="${b.slug}">${b.name}</option>`)}
+              </select></p>
+            <p><button class="btn btn--small btn--primary" type="submit">Add to this bill</button></p>
+          </form>`
+        : ''}
+      <p class="small muted">They have to approve before their name shows. Your billmates are approved automatically. This is just this show; it doesn&rsquo;t change your billmates list.</p>`,
+    'admin',
+  )}</div>`;
+}
+
+const SUGGESTION_STATUS = {
+  open: ['pending', 'sent to the band'],
+  thanked: ['approved', 'the band said thanks'],
+  declined: ['rejected', 'the band said no thanks'],
+};
+
+/**
+ * Suggestions on an entry. The band sees what's waiting, with Thanks / No
+ * Thanks. Everyone else signed in gets a small form, and sees what became of
+ * their own suggestions. Nobody sees anyone else's.
+ */
+function suggestionsSection(c, { band, entry, canEdit, suggestions, suggestError, suggestDraft }) {
+  const user = c.get('user');
+  const url = `/${band.slug}/${entry.slug}`;
+
+  if (canEdit) {
+    if (!suggestions.waiting.length) return '';
+    return html`
+      <section class="comments" id="suggestions" aria-labelledby="suggestions-h">
+        <h2 class="sectionhead" id="suggestions-h">${plural(suggestions.waiting.length, 'suggestion')} waiting</h2>
+        <p class="small muted">Only band admins see these. If one is right, <a href="${url}/edit">edit the entry</a> yourself, then clear it.</p>
+        <ol class="comments__list">
+          ${suggestions.waiting.map((sg) => suggestionCard(band, sg, suggestions.taflocable, url))}
+        </ol>
+      </section>`;
+  }
+
+  const sent = new URL(c.req.url).searchParams.get('suggested') === '1';
+  return html`
+    <section class="comment-form" id="suggest" aria-labelledby="suggest-h">
+      <h2 class="sectionhead" id="suggest-h">Spot a mistake?</h2>
+      ${sent ? html`<p class="notice notice--ok">Sent to the band. Only they can see it.</p>` : ''}
+      ${suggestions.mine.length
+        ? html`<ul class="plainlist">
+            ${suggestions.mine.map((sg) => {
+              const [kind, label] = SUGGESTION_STATUS[sg.status] || SUGGESTION_STATUS.open;
+              return html`<li><span class="status status--${kind}">${label}</span> <span class="small muted">${SECTIONS[sg.section]} &middot; ${stamp(sg.createdAt)}</span><br><span class="comment__text">${sg.body}</span></li>`;
+            })}
+          </ul>`
+        : ''}
+      ${user
+        ? html`<form method="post" action="${url}/suggestions">
+            ${suggestError ? html`<p class="notice notice--err">${suggestError}</p>` : ''}
+            <p>Suggest a fix to the band. It goes to them privately; they decide what to do with it.</p>
+            <p>
+              <label><input type="radio" name="section" value="setlist" required${suggestDraft?.section === 'setlist' ? raw(' checked') : ''}> Setlist</label>
+              &nbsp; <label><input type="radio" name="section" value="banter"${suggestDraft?.section === 'banter' ? raw(' checked') : ''}> Banter</label>
+            </p>
+            <p><label class="visually-hidden" for="suggest-text">Your suggestion</label>
+              <textarea id="suggest-text" name="body" rows="3" maxlength="${LIMITS.suggestion}" required placeholder="Song 4 was actually the slow one…">${suggestDraft?.body || ''}</textarea></p>
+            <p><button class="btn" type="submit">Send suggestion</button> <span class="small muted">Plain text. Not a conversation: they answer with Thanks or No Thanks.</span></p>
+          </form>`
+        : html`<p><a class="btn" href="${loginUrl(c)}">Sign in to suggest a fix</a> <span class="small muted">Goes to the band privately.</span></p>`}
+    </section>`;
+}
+
 /** Link-preview tags, so a shared entry shows its title, show and flier. */
 function shareTags(band, entry) {
   const urls = flierUrls(band.slug, entry.slug, entry.flier);
@@ -804,7 +894,7 @@ ${urls?.preview
   : ''}`;
 }
 
-export function entryPage(c, { band, entry, comments, myClaps, canEdit, canClap, years, neighbours, commentError, commentDraft }) {
+export function entryPage(c, { band, entry, comments, myClaps, canEdit, canClap, years, neighbours, suggestions, bill, commentError, commentDraft, suggestError, suggestDraft }) {
   const user = c.get('user');
   const url = `/${band.slug}/${entry.slug}`;
   const isDraft = entry.status !== 'published';
@@ -832,6 +922,9 @@ export function entryPage(c, { band, entry, comments, myClaps, canEdit, canClap,
         <h2 class="datehead"><time datetime="${entry.showDate}">${longDate(entry.showDate)}</time></h2>
         <h1 class="entry__title">${entry.title}</h1>
         ${whereLine(entry)}
+        ${bill.accepted.length
+          ? html`<p class="entry__bill" id="bill-line">with ${bill.accepted.map((b, i) => html`${i ? ', ' : ''}<a href="/${b.slug}/">${b.name}</a>`)}</p>`
+          : ''}
         ${entry.version > 1
           ? html`<p class="entry__edited">Edited ${stamp(entry.updatedAt)} &mdash; <a href="${url}/history">view history (${plural(entry.version, 'version')})</a></p>`
           : ''}
@@ -850,6 +943,8 @@ export function entryPage(c, { band, entry, comments, myClaps, canEdit, canClap,
       </article>
 
       ${clapometer(c, { band, entry, myClaps, canClap })}
+
+      ${isDraft ? '' : suggestionsSection(c, { band, entry, canEdit, suggestions, suggestError, suggestDraft })}
 
       <section class="comments" id="comments" aria-labelledby="comments-h">
         <h2 class="sectionhead" id="comments-h">${plural(comments.length, 'comment')}</h2>
@@ -888,6 +983,7 @@ export function entryPage(c, { band, entry, comments, myClaps, canEdit, canClap,
     side: html`
       ${extended(`${band.name} is in your extended network`)}
       ${canEdit ? adminBox(band, html`<li><a href="${url}/edit">Edit this entry</a></li>`) : ''}
+      ${canEdit ? billBox(band, entry, bill) : ''}
       ${detailsBox(band)}
       ${isDraft
         ? ''

@@ -24,6 +24,9 @@ entries on a scale of 1 to 11, and comment.
   flier, which visitors can view full size or download.
 - **Superfans** are anyone signed in. They get a random fan name (changeable), can give
   each entry 1–11 claps and leave comments, and have a small public profile listing both.
+- **Suggestions** let a fan privately point out a fix to a setlist or banter; the band
+  answers with Thanks or No Thanks. Entries can also name the **other bands on the bill**,
+  once those bands approve.
 - **Subscriptions** let a fan follow bands and read their new entries in one feed.
 - **Crowdmates and billmates** are the two social lists: fans add fans, bands add bands.
   Either side asks, the other accepts. Fans get a private feed of where their crowdmates

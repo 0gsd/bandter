@@ -111,29 +111,54 @@ function manageLists({ incoming, outgoing, mates, taflocd, taflocable }, button,
  * @param {object} [page.band]    the band doing it (billmates)
  */
 export function taflocPage(c, { kind, name, action, fields = {}, cancel, band }) {
-  const forBand = kind === 'billmate';
+  // What is being turned away, in words, per kind.
+  const copy = {
+    crowdmate: {
+      why: html`<strong>${name}</strong> has asked to be your crowdmate again, after you said no twice. You can simply decline a third time. Or you can TAFLOC them.`,
+      effects: html`
+        <li>This request is thrown out, and they can&rsquo;t send another.</li>
+        <li>They can no longer see your profile, your comments, or you in anyone&rsquo;s crowdmates.</li>`,
+      who: 'you',
+      back: 'your crowdmates page',
+    },
+    billmate: {
+      why: html`<strong>${name}</strong> has asked to be your band&rsquo;s billmate again, after you said no twice. You can simply decline a third time. Or you can TAFLOC them.`,
+      effects: html`
+        <li>This request is thrown out, and they can&rsquo;t send another.</li>
+        <li>The people who run ${name} can no longer see <strong>${band?.name}</strong>&rsquo;s blog or anything on it: entries, setlists, history, feed.</li>`,
+      who: 'the band',
+      back: 'the band’s billmates page',
+    },
+    suggester: {
+      why: html`<strong>${name}</strong> keeps leaving suggestions, and you have said No Thanks twice already. You can keep saying No Thanks. Or you can TAFLOC them.`,
+      effects: html`
+        <li>Anything they still have waiting is cleared, and they can&rsquo;t leave more.</li>
+        <li>They can no longer see <strong>${band?.name}</strong>&rsquo;s blog or anything on it: entries, setlists, history, feed.</li>`,
+      who: 'the band',
+      back: 'the band’s suggestions page',
+    },
+  }[kind];
+  const back = kind === 'suggester' ? 'suggestions' : 'billmates';
+
   return layout(c, {
     title: `TAFLOC ${name}?`,
     pageClass: 'page-tafloc',
-    ...(band ? { hue: hueOf(band.slug), banner: bandBanner(band), strip: bandCrumbs(band, { label: 'billmates', href: cancel }, { label: 'TAFLOC?' }) } : { strip: siteTabs() }),
+    ...(band ? { hue: hueOf(band.slug), banner: bandBanner(band), strip: bandCrumbs(band, { label: back, href: cancel }, { label: 'TAFLOC?' }) } : { strip: siteTabs() }),
     main: html`
       <div class="errorpage">
         <p class="errorpage__code" data-text="TAFLOC?" data-glitch>TAFLOC?</p>
         <h1 class="errorpage__title">${TAFLOC_MEANS}</h1>
-        <p class="errorpage__text"><strong>${name}</strong> has asked to be your ${forBand ? `band’s billmate` : 'crowdmate'} again, after you said no twice. You can simply decline a third time. Or you can TAFLOC them.</p>
+        <p class="errorpage__text">${copy.why}</p>
       </div>
 
       <h2 class="subhead">If you TAFLOC ${name}</h2>
       <ul>
-        <li>This request is thrown out, and they can&rsquo;t send another.</li>
-        ${forBand
-          ? html`<li>The people who run ${name} can no longer see <strong>${band.name}</strong>&rsquo;s blog or anything on it: entries, setlists, history, feed.</li>`
-          : html`<li>They can no longer see your profile, your comments, or you in anyone&rsquo;s crowdmates.</li>`}
+        ${copy.effects}
         <li>Signing out doesn&rsquo;t get around it: their browser remembers who they are.</li>
-        <li>They aren&rsquo;t told. To them, ${forBand ? 'the band' : 'you'} just isn&rsquo;t there.</li>
-        <li>You can let them back in later from this ${forBand ? 'band’s billmates' : 'crowdmates'} page.</li>
+        <li>They aren&rsquo;t told. To them, ${copy.who} just isn&rsquo;t there.</li>
+        <li>You can let them back in later from ${copy.back}.</li>
       </ul>
-      ${forBand ? html`<p class="notice">You are doing this <strong>as ${band.name}</strong>. It applies to the band, not to you as a fan.</p>` : ''}
+      ${band ? html`<p class="notice">You are doing this <strong>as ${band.name}</strong>. It applies to the band, not to you as a fan.</p>` : ''}
 
       <form method="post" action="${action}">
         <input type="hidden" name="action" value="tafloc">
@@ -143,6 +168,79 @@ export function taflocPage(c, { kind, name, action, fields = {}, cancel, band })
           <a class="btn" href="${cancel}">Never mind</a>
         </p>
       </form>`,
+  });
+}
+
+/* ========== suggestions (fan → band) ========== */
+
+/**
+ * One waiting suggestion as the band sees it, with Thanks / No Thanks.
+ * @param {object} band
+ * @param {object} sg          the suggestion
+ * @param {Set<string>} taflocable   fan names already declined twice
+ * @param {string} back        where to return after clearing it
+ */
+export function suggestionCard(band, sg, taflocable, back) {
+  const url = `/${band.slug}/suggestions/${sg.id}`;
+  return html`
+    <li class="comment" id="suggestion-${sg.id}">
+      <div class="comment__who">${avatar(sg.fanName, { small: true })}<a href="/fan-id/${sg.uid}">${sg.fanName}</a></div>
+      <div class="comment__body">
+        <div class="comment__meta"><span class="status status--pending">${sg.section}</span> <time datetime="${iso(sg.createdAt)}">${stamp(sg.createdAt)}</time></div>
+        <p class="comment__text">${sg.body}</p>
+        <p>
+          ${mateButton(url, 'thanks', 'Thanks', { kind: 'ok', fields: { back } })}
+          ${mateButton(url, 'nothanks', 'No Thanks', { kind: 'danger', fields: { back } })}
+          ${taflocable.has(sg.fanName) ? html`${taflocLink(`/${band.slug}/suggestions/tafloc?fan=${sg.fanName}`)} <span class="small muted">two No Thanks already</span>` : ''}
+        </p>
+      </div>
+    </li>`;
+}
+
+/** Band admins: every suggestion waiting on any of the band's entries. */
+export function suggestionsPage(c, { band, waiting, taflocable, taflocd, error }) {
+  const inbox = `/${band.slug}/suggestions`;
+  // Group by entry, keeping oldest-first order.
+  const byEntry = new Map();
+  for (const sg of waiting) byEntry.set(sg.slug, [...(byEntry.get(sg.slug) || []), sg]);
+
+  return layout(c, {
+    title: `Suggestions — ${band.name}`,
+    pageClass: 'page-suggestions',
+    hue: hueOf(band.slug),
+    banner: bandBanner(band),
+    strip: bandCrumbs(band, { label: 'suggestions' }),
+    main: html`
+      <h1 class="pagehead">Suggestions <small>&mdash; notes from fans about your setlists and banter</small></h1>
+      ${errorNotice(error)}
+      ${waiting.length
+        ? [...byEntry].map(([slug, list]) => html`
+            <h2 class="subhead"><a href="/${band.slug}/${slug}">${list[0].entryTitle}</a> <span class="count">${list.length}</span></h2>
+            <p class="small"><a href="/${band.slug}/${slug}/edit">Edit this entry</a> if you want to use any of these, then clear them.</p>
+            <ol class="comments__list">${list.map((sg) => suggestionCard(band, sg, taflocable, inbox))}</ol>`)
+        : html`<p class="empty">Nothing waiting. Either you got it all right, or nobody was listening.</p>`}
+
+      ${taflocd.length
+        ? html`<h2 class="subhead" id="taflocd">TAFLOC&rsquo;d <span class="count">${taflocd.length}</span></h2>
+            <p class="small muted">${TAFLOC_MEANS}. They can&rsquo;t leave suggestions and can&rsquo;t see the blog. They aren&rsquo;t told.</p>
+            <div class="tablewrap"><table class="datatable"><tbody>
+              ${taflocd.map((fan) => html`<tr>
+                <td>${avatar(fan.fanName, { small: true })} <a href="/fan/${fan.fanName}"><strong>${fan.fanName}</strong></a></td>
+                <td class="nowrap right"><span class="status status--rejected">TAFLOC&rsquo;d</span> ${mateButton(`${inbox}/tafloc`, 'untafloc', 'Let back in', { fields: { fan: fan.fanName } })}</td>
+              </tr>`)}
+            </tbody></table></div>`
+        : ''}`,
+    side: html`
+      ${box(
+        'How suggestions work',
+        html`<ol>
+          <li>A signed-in fan leaves a note about an entry&rsquo;s setlist or banter.</li>
+          <li>Only the band sees it.</li>
+          <li>If it is right, edit the entry yourself. Nothing is applied for you.</li>
+          <li>Clear it with <em>Thanks</em> or <em>No Thanks</em>. The fan sees which.</li>
+        </ol>
+        <p class="small muted">After two No Thanks to the same fan, their next suggestion can be TAFLOC&rsquo;d.</p>`,
+      )}`,
   });
 }
 
@@ -276,7 +374,7 @@ export function billmateOfferBox(band, offers) {
 }
 
 /** Band admins: manage the band's billmates. */
-export function billmatesPage(c, { band, mates, incoming, outgoing, taflocd, taflocable, candidates, error }) {
+export function billmatesPage(c, { band, mates, incoming, outgoing, taflocd, taflocable, candidates, billInvites, billsOn, bandNames, error }) {
   const asRow = (b) => ({ id: b.slug, name: b.name, href: `/${b.slug}/` });
   const url = `/${band.slug}/billmates`;
   const button = (slug, action, label, kind) => mateButton(url, action, label, { kind, fields: { other: slug } });
@@ -301,6 +399,26 @@ export function billmatesPage(c, { band, mates, incoming, outgoing, taflocd, taf
           taflocUrl: (slug) => `${url}/tafloc?other=${slug}`,
         },
       )}
+
+      <h2 class="subhead" id="bills">On the bill <span class="count">${billInvites.length}</span></h2>
+      <p class="small muted">Other bands can list ${band.name} on a show you played together. Your name only appears once you say yes. (Billmates are approved automatically.) This is per show, separate from the billmates list above.</p>
+      ${billInvites.length || billsOn.length
+        ? html`<div class="tablewrap"><table class="datatable">
+            <thead><tr><th scope="col">Show</th><th scope="col">Listed by</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Answer</span></th></tr></thead>
+            <tbody>
+              ${[...billInvites.map((e) => [e, true]), ...billsOn.map((e) => [e, false])].map(([e, pending]) => {
+                const fields = { host: e.band, entry: e.slug };
+                const bill = (action, label, kind) => mateButton(`${url}/bill`, action, label, { kind, fields });
+                return html`<tr>
+                  <td><time datetime="${e.showDate}">${e.showDate}</time> ${e.status === 'published' ? html`<a href="/${e.band}/${e.slug}">${e.title}</a>` : html`${e.title} <span class="small muted">(not published yet)</span>`}</td>
+                  <td><a href="/${e.band}/">${bandNames.get(e.band) || e.band}</a></td>
+                  <td>${pending ? html`<span class="status status--pending">asking</span>` : html`<span class="status status--approved">on the bill</span>`}</td>
+                  <td class="nowrap right">${pending ? html`${bill('accept', 'Approve', 'ok')} ${bill('reject', 'Reject', 'danger')}` : bill('leave', 'Take us off')}</td>
+                </tr>`;
+              })}
+            </tbody>
+          </table></div>`
+        : html`<p class="empty">Nobody has put you on a bill yet.</p>`}
 
       <h2 class="subhead" id="add">Ask a band</h2>
       ${candidates.length

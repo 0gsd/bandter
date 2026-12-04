@@ -899,6 +899,9 @@ del.diff__line::before { content: "\2212\00a0"; }
 }
 
 
+/* "with Band A, Band B": the other bands on a show's bill, under the title. */
+.entry__bill { margin: 2px 0 8px; font: bold 13px/1.4 var(--font-head); }
+
 /* Flier: the show's poster at the top of an entry. Any shape. The actions bar
    fades in on hover or keyboard focus; on touch screens it is always there.
    The full-size view is a :target, so it opens and closes with plain links. */
