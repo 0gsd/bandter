@@ -251,6 +251,15 @@ export async function saveEntry(band, slug, user, values, action) {
   return result;
 }
 
+/**
+ * Attach, replace or remove (null) an entry's flier record. The files themselves
+ * are handled by src/data/fliers.js. Fliers aren't part of the version history.
+ */
+export async function setFlier(band, slug, flier) {
+  await entries.doc(entryId(band, slug)).update({ flier: flier || null });
+  entryChanged(band);
+}
+
 /** Delete a draft that was never published. Published entries keep their history. */
 export async function deleteDraft(band, slug) {
   const ref = entries.doc(entryId(band, slug));

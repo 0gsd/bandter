@@ -67,7 +67,19 @@ with your project id and `bandter.org` with your domain.
      --role roles/cloudbuild.builds.builder
    ```
 
-5. **First deploy**
+5. **Bucket for fliers**
+
+   ```bash
+   gcloud storage buckets create gs://bandter-fliers --project bandter --location us-central1 \
+     --uniform-bucket-level-access --public-access-prevention
+   gcloud storage buckets add-iam-policy-binding gs://bandter-fliers \
+     --member serviceAccount:bandter-web@bandter.iam.gserviceaccount.com --role roles/storage.objectAdmin
+   ```
+
+   Put the bucket's name in `.env.prod` as `FLIER_BUCKET`. It stays private; the server
+   serves the files. Leave `FLIER_BUCKET` empty to run without flier uploads.
+
+6. **First deploy**
 
    ```bash
    cp .env.example .env.prod   # fill it in
@@ -82,7 +94,7 @@ with your project id and `bandter.org` with your domain.
    gcloud run services update bandter --region us-central1 --no-invoker-iam-check
    ```
 
-6. **Domains**
+7. **Domains**
 
    Verify the domain for your Google account, then map each host to the service:
 

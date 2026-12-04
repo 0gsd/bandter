@@ -20,7 +20,8 @@ entries on a scale of 1 to 11, and comment.
   time-stamped), a title, optional venue and city, an optional setlist (one song per
   line) and banter written in Markdown. Save as a draft or publish. Editing a published
   entry keeps every earlier version in a public history with diffs. Each entry also gets
-  an editable short link such as `bandter.org/kgw/12-4-26`.
+  an editable short link such as `bandter.org/kgw/12-4-26`, and can carry the show's
+  flier, which visitors can view full size or download.
 - **Superfans** are anyone signed in. They get a random fan name (changeable), can give
   each entry 1–11 claps and leave comments, and have a small public profile listing both.
 - **Subscriptions** let a fan follow bands and read their new entries in one feed.
@@ -36,7 +37,7 @@ framework. Data is in Firestore; sign-in is Firebase Auth. See
 
 ## Run it locally
 
-You need Node 22+ and Java 21+ (for the Firebase emulators). No cloud account needed.
+You need Node 22+ and Java 21+ (for the Firebase emulators: auth, database and file storage). No cloud account needed.
 
 ```bash
 npm install

@@ -1,0 +1,11 @@
+rules_version = '2';
+
+// Browsers never talk to Cloud Storage directly. Fliers are uploaded and
+// served by the server (src/data/fliers.js), so the rules deny everything.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -22,8 +22,11 @@ export async function signIn(email) {
   return session.headers.get('set-cookie').split(';')[0];
 }
 
-/** Make a request to one of the four sites. `form` posts a form; `json` posts JSON. */
-export function request(site, path, { method = 'GET', cookie, form, json, origin = `http://${HOSTS[site]}` } = {}) {
+/**
+ * Make a request to one of the four sites. `form` posts a form, `json` posts
+ * JSON, `multipart` posts a FormData (for file uploads).
+ */
+export function request(site, path, { method = 'GET', cookie, form, json, multipart, origin = `http://${HOSTS[site]}` } = {}) {
   const headers = { host: HOSTS[site] };
   if (cookie) headers.cookie = cookie;
   if (method !== 'GET' && origin) headers.origin = origin;
@@ -34,6 +37,8 @@ export function request(site, path, { method = 'GET', cookie, form, json, origin
   } else if (json) {
     body = JSON.stringify(json);
     headers['content-type'] = 'application/json';
+  } else if (multipart) {
+    body = multipart; // fetch sets the multipart content-type and boundary itself
   }
   return handle(new Request(`http://${HOSTS[site]}${path}`, { method, headers, body, redirect: 'manual' }));
 }

@@ -5,6 +5,7 @@ import { loginUrl } from '../auth.js';
 import { longDate, shortDate, stamp, iso } from '../lib/dates.js';
 import { renderBanter, excerpt, parseSetlist } from '../lib/markdown.js';
 import { LIMITS } from '../lib/validate.js';
+import { fliersEnabled, flierUrls, FLIER_ACCEPT, FLIER_FORMATS } from '../data/fliers.js';
 import {
   html, raw, layout, siteTabs, box, avatar, odometer, plural, hueOf, bandBanner, bandCrumbs,
 } from './common.js';
@@ -689,6 +690,47 @@ export function bandPage(c, { band, entries, years, page, year, hasMore, canEdit
 
 /* ========== one entry ========== */
 
+const megabytes = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+
+/**
+ * The show's flier at the top of an entry: the picture, with "view full size"
+ * and "download" appearing on hover (always there on touch screens), and a
+ * full-screen view that opens without any JavaScript (it is a :target).
+ */
+function flierFigure(band, entry) {
+  const urls = flierUrls(band.slug, entry.slug, entry.flier);
+  if (!urls) return '';
+  const flier = entry.flier;
+  const label = `${flier.ext.toUpperCase()}, ${megabytes(flier.bytes)}`;
+  const download = html`<a class="btn btn--small" href="${urls.download}" download>Download <span class="small">(${label})</span></a>`;
+
+  if (flier.kind !== 'image') {
+    return html`
+      <figure class="flier flier--doc" id="flier">
+        <a class="flier__doc" href="${urls.original}" target="_blank" rel="noopener"><b>PDF</b><span>the flier</span></a>
+        <figcaption class="flier__actions">
+          <a class="btn btn--small" href="${urls.original}" target="_blank" rel="noopener">Open flier</a>
+          ${download}
+        </figcaption>
+      </figure>`;
+  }
+
+  const alt = `Flier for ${entry.title}`;
+  return html`
+    <figure class="flier" id="flier">
+      <a class="flier__open" href="#flier-full" title="View full size"><img src="${urls.preview}" width="${flier.width}" height="${flier.height}" alt="${alt}"></a>
+      <figcaption class="flier__actions">
+        <a class="btn btn--small" href="#flier-full">View full size</a>
+        ${download}
+      </figcaption>
+    </figure>
+    <div class="lightbox" id="flier-full" role="dialog" aria-label="${alt}">
+      <a class="lightbox__backdrop" href="#flier" aria-label="Close"></a>
+      <img src="${urls.preview}" width="${flier.width}" height="${flier.height}" alt="${alt}" loading="lazy">
+      <p class="lightbox__bar">${download} <a class="btn btn--small" href="#flier">Close</a></p>
+    </div>`;
+}
+
 function clapometer(c, { band, entry, myClaps, canClap }) {
   const user = c.get('user');
   const url = `/${band.slug}/${entry.slug}`;
@@ -746,6 +788,22 @@ function clapometer(c, { band, entry, myClaps, canClap }) {
     </section>`;
 }
 
+/** Link-preview tags, so a shared entry shows its title, show and flier. */
+function shareTags(band, entry) {
+  const urls = flierUrls(band.slug, entry.slug, entry.flier);
+  const about = [longDate(entry.showDate), entry.venue, entry.city].filter(Boolean).join(' · ');
+  return html`
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="bandter.org">
+<meta property="og:title" content="${entry.title} — ${band.name}">
+<meta property="og:description" content="${about}">
+<meta property="og:url" content="${siteUrl('main', `/${band.slug}/${entry.slug}`)}">
+${urls?.preview
+  ? html`<meta property="og:image" content="${siteUrl('main', urls.preview)}">
+<meta name="twitter:card" content="summary_large_image">`
+  : ''}`;
+}
+
 export function entryPage(c, { band, entry, comments, myClaps, canEdit, canClap, years, neighbours, commentError, commentDraft }) {
   const user = c.get('user');
   const url = `/${band.slug}/${entry.slug}`;
@@ -761,6 +819,7 @@ export function entryPage(c, { band, entry, comments, myClaps, canEdit, canClap,
     hue: hueOf(band.slug),
     banner: bandBanner(band),
     strip: bandCrumbs(band, { label: entry.showDate }),
+    head: isDraft ? '' : shareTags(band, entry),
     main: html`
       ${canEdit
         ? isDraft
@@ -769,6 +828,7 @@ export function entryPage(c, { band, entry, comments, myClaps, canEdit, canClap,
         : ''}
 
       <article class="entry entry--full">
+        ${flierFigure(band, entry)}
         <h2 class="datehead"><time datetime="${entry.showDate}">${longDate(entry.showDate)}</time></h2>
         <h1 class="entry__title">${entry.title}</h1>
         ${whereLine(entry)}
@@ -844,6 +904,26 @@ export function entryPage(c, { band, entry, comments, myClaps, canEdit, canClap,
 
 /* ========== writing ========== */
 
+/** The flier part of the editor: what's there now (if anything) and a file picker. */
+function flierField(band, entry, error) {
+  const urls = entry ? flierUrls(band.slug, entry.slug, entry.flier) : null;
+  return html`
+    <div class="field field--stack">
+      <label class="field__label" for="f-flier">Flier <span class="muted small">(optional)</span></label>
+      ${urls
+        ? html`<div class="flier-current">
+            ${urls.preview
+              ? html`<a href="${urls.original}" target="_blank" rel="noopener"><img src="${urls.preview}" alt="The current flier" width="${entry.flier.width}" height="${entry.flier.height}"></a>`
+              : html`<a class="btn btn--small" href="${urls.original}" target="_blank" rel="noopener">Current flier (PDF)</a>`}
+            <label><input type="checkbox" name="removeFlier" value="1"> Remove this flier</label>
+          </div>`
+        : ''}
+      <input type="file" id="f-flier" name="flier" accept="${FLIER_ACCEPT}" aria-describedby="f-flier-hint">
+      ${error ? html`<p class="field__error">${error}</p>` : ''}
+      <p class="field__hint" id="f-flier-hint">The show&rsquo;s flier or poster, any shape. ${FLIER_FORMATS}, up to 15 MB. It goes at the top of the entry, where people can view it full size or download it.${urls ? ' Choosing a new file replaces the current one.' : ''}</p>
+    </div>`;
+}
+
 export function editorPage(c, { band, entry, values, errors, saved }) {
   const isNew = !entry;
   const isPublished = entry?.status === 'published';
@@ -858,7 +938,7 @@ export function editorPage(c, { band, entry, values, errors, saved }) {
       <h1 class="pagehead">${isNew ? 'New entry' : isPublished ? 'Edit entry' : 'Edit draft'} <small>&mdash; one show, one entry</small></h1>
       ${saved ? html`<p class="notice notice--ok">Draft saved. Nobody can see it until you publish. <a href="${url}">Preview it</a>.</p>` : ''}
 
-      <form class="form form--wide editor" method="post" action="${isNew ? `/${band.slug}/new` : `${url}/edit`}" data-md-editor data-md-preview-url="/api/preview">
+      <form class="form form--wide editor" method="post" action="${isNew ? `/${band.slug}/new` : `${url}/edit`}" enctype="multipart/form-data" data-md-editor data-md-preview-url="/api/preview">
         <div class="editor__row">
           ${field({ name: 'showDate', label: 'Show date', type: 'date', value: values.showDate, error: errors.showDate, required: true, stack: true, hint: 'The night you played, not today. Always pick it yourself.' })}
           ${field({ name: 'venue', label: 'Venue', value: values.venue, error: errors.venue, stack: true, attrs: { maxlength: LIMITS.venue } })}
@@ -875,6 +955,8 @@ export function editorPage(c, { band, entry, values, errors, saved }) {
           attrs: { maxlength: 40, pattern: '[a-z0-9][a-z0-9\\-]{0,39}', autocapitalize: 'none', spellcheck: 'false' },
           wrap: (control) => html`<div class="slugfield"><span class="slugfield__pre">bandter.org/${band.slug}/</span>${control}</div>`,
         })}
+
+        ${fliersEnabled() ? flierField(band, entry, errors.flier) : ''}
 
         ${field({
           name: 'setlist', label: 'Setlist', type: 'textarea', value: values.setlist, error: errors.setlist, stack: true, controlClass: 'mono',

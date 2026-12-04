@@ -22,6 +22,7 @@ ENV_VARS+="|ADMIN_EMAILS=${ADMIN_EMAILS}"
 ENV_VARS+="|FIREBASE_API_KEY=${FIREBASE_API_KEY}"
 ENV_VARS+="|FIREBASE_AUTH_DOMAIN=${FIREBASE_AUTH_DOMAIN}"
 ENV_VARS+="|COOKIE_SECRET=${COOKIE_SECRET:-}"
+ENV_VARS+="|FLIER_BUCKET=${FLIER_BUCKET:-}"
 
 gcloud run deploy "$SERVICE" \
   --project "$GOOGLE_CLOUD_PROJECT" \
@@ -29,7 +30,7 @@ gcloud run deploy "$SERVICE" \
   --source . \
   --service-account "$SERVICE_ACCOUNT" \
   --allow-unauthenticated \
-  --memory 512Mi \
+  --memory 1Gi \
   --max-instances 4 \
   --set-env-vars "$ENV_VARS"
 

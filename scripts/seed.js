@@ -14,6 +14,7 @@ import * as entriesDb from '../src/data/entries.js';
 import { setClap } from '../src/data/claps.js';
 import { crowdmates, billmates } from '../src/data/mates.js';
 import { subscribe } from '../src/data/subscriptions.js';
+import { prepareFlier, storeFlier, fliersEnabled } from '../src/data/fliers.js';
 
 if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST) {
   console.error('Seeding only runs against the emulators. Start `npm run dev` first.');
@@ -130,6 +131,21 @@ async function main() {
     await billmates.remove('wedges', 'pls');
   }
   await billmates.request('pls', 'wedges');
+
+  // A flier on the first entry (a made-up poster, drawn as SVG), so there's one to look at.
+  if (fliersEnabled() && first && !first.flier) {
+    const poster = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900" font-family="Impact, sans-serif" text-anchor="middle">
+      <rect width="600" height="900" fill="#ffe600"/><rect x="24" y="24" width="552" height="852" fill="none" stroke="#111" stroke-width="10"/>
+      <text x="300" y="150" font-size="52" fill="#111">ONE NIGHT ONLY</text>
+      <text x="300" y="330" font-size="120" fill="#e6007e">THE MONITOR</text>
+      <text x="300" y="460" font-size="120" fill="#e6007e">WEDGES</text>
+      <text x="300" y="600" font-size="54" fill="#111">THE RUST ROOM · COLUMBUS</text>
+      <text x="300" y="690" font-size="70" fill="#111">JUNE 11 · DOORS 8</text>
+      <text x="300" y="800" font-size="40" fill="#111">$5 · ALL AGES · BRING EARPLUGS</text>
+    </svg>`;
+    const prepared = await prepareFlier(new File([poster], 'rust-room.svg', { type: 'image/svg+xml' }));
+    await entriesDb.setFlier('wedges', first.slug, await storeFlier('wedges', first.slug, prepared));
+  }
 
   // Subscriptions: fan@example.test follows two bands, so /me/feed has something in it.
   await subscribe(fan.uid, 'wedges');

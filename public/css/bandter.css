@@ -899,6 +899,34 @@ del.diff__line::before { content: "\2212\00a0"; }
 }
 
 
+/* Flier: the show's poster at the top of an entry. Any shape. The actions bar
+   fades in on hover or keyboard focus; on touch screens it is always there.
+   The full-size view is a :target, so it opens and closes with plain links. */
+.flier { position: relative; width: fit-content; max-width: 100%; margin: 4px auto 22px; padding: 6px; background: #fff; border: 1px solid #000; box-shadow: 5px 5px 0 var(--hot), -4px -4px 0 var(--cyan); transform: rotate(-0.6deg); }
+.flier__open { display: block; cursor: zoom-in; }
+.flier__open:hover, .flier__open:focus-visible { background: none; }
+.flier img { display: block; width: auto; max-width: 100%; height: auto; max-height: min(72vh, 680px); image-rendering: auto; }
+.flier__actions { position: absolute; left: 6px; right: 6px; bottom: 6px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; padding: 8px; background: rgba(11, 6, 24, 0.84); opacity: 0; transition: opacity 0.1s steps(2); }
+.flier:hover .flier__actions, .flier:focus-within .flier__actions { opacity: 1; }
+.flier--doc .flier__actions { position: static; opacity: 1; background: none; padding: 8px 0 2px; }
+.flier__doc { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 200px; height: 260px; background: var(--paper-dim) url("../img/crunch-gray.png") 0 0 / 256px; background-blend-mode: multiply; border: 1px solid var(--rule); color: var(--ink); text-decoration: none; }
+.flier__doc b { font: 46px/1 var(--font-loud); letter-spacing: 1px; text-shadow: 2px 2px 0 var(--hot), -2px -2px 0 var(--cyan); }
+.flier__doc span { font: 11px/1.6 var(--font-body); text-transform: uppercase; letter-spacing: 2px; }
+@media (hover: none) {
+  .flier__actions { position: static; opacity: 1; background: none; padding: 8px 0 2px; }
+}
+
+.lightbox { display: none; position: fixed; inset: 0; z-index: 100; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; background: rgba(11, 6, 24, 0.94); }
+.lightbox:target { display: flex; }
+.lightbox__backdrop { position: absolute; inset: 0; cursor: zoom-out; }
+.lightbox__backdrop:hover, .lightbox__backdrop:focus-visible { background: none; }
+.lightbox img { position: relative; width: auto; max-width: 100%; height: auto; max-height: calc(100vh - 96px); background: #fff; box-shadow: 6px 6px 0 var(--hot), -5px -5px 0 var(--cyan); image-rendering: auto; }
+.lightbox__bar { position: relative; display: flex; gap: 8px; margin: 0; }
+
+/* The flier as shown in the editor, next to its "remove" box. */
+.flier-current { display: flex; align-items: center; gap: 14px; margin: 0 0 8px; }
+.flier-current img { display: block; width: auto; max-width: 140px; height: auto; max-height: 140px; border: 1px solid #000; image-rendering: auto; }
+
 /* Tooltip: an element with class "tip" and a data-tip attribute spells it out
    on hover or keyboard focus. Used by the TAFLOC? button. It opens to the left,
    level with the button, so the scrolling table wrapper can't clip it. */

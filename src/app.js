@@ -47,7 +47,8 @@ function createSite(site, registerRoutes) {
   app.use('*', async (c, next) => {
     c.set('site', site);
     await next();
-    c.header('Content-Security-Policy', policy);
+    // A route may have set a stricter policy of its own (flier files are sandboxed).
+    if (!c.res.headers.has('Content-Security-Policy')) c.header('Content-Security-Policy', policy);
     c.header('X-Content-Type-Options', 'nosniff');
     c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     // The sign-in popup needs to talk back to the login page.

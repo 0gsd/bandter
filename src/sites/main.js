@@ -8,6 +8,7 @@ import * as clapsDb from '../data/claps.js';
 import * as commentsDb from '../data/comments.js';
 import * as usersDb from '../data/users.js';
 import * as subsDb from '../data/subscriptions.js';
+import * as fliersDb from '../data/fliers.js';
 import { crowdmates, billmates, applyMateAction, DECLINES_BEFORE_TAFLOC } from '../data/mates.js';
 import { cached } from '../lib/cache.js';
 import { defaultShortlink } from '../lib/slug.js';
@@ -490,6 +491,16 @@ export default function mainRoutes(app) {
     return c.html(views.draftsPage(c, { band: loaded.band, drafts: await entriesDb.listDrafts(loaded.band.slug) }));
   });
 
+  /**
+   * The flier chosen in the editor form, checked and ready to store.
+   * Returns null when no file was chosen (or uploads are off), or { error }.
+   */
+  async function flierFromForm(form) {
+    const file = form.flier;
+    if (!fliersDb.fliersEnabled() || !(file instanceof File) || file.size === 0) return null;
+    return fliersDb.prepareFlier(file);
+  }
+
   app.get(`/${BAND}/new`, async (c) => {
     const loaded = await loadBand(c, { mustEdit: true });
     if (loaded instanceof Response) return loaded;
@@ -514,8 +525,14 @@ export default function mainRoutes(app) {
       const byDate = defaultShortlink(values.showDate);
       if (await entriesDb.shortlinkIsFree(loaded.band.slug, byDate)) values.shortlink = byDate;
     }
+    const flier = await flierFromForm(form);
+    if (flier?.error) {
+      errors.flier = flier.error;
+      return c.html(views.editorPage(c, { band: loaded.band, entry: null, values: form, errors }), 400);
+    }
     const publish = form.action === 'publish';
     const entry = await entriesDb.createEntry(loaded.band.slug, c.get('user'), values, { publish });
+    if (flier) await entriesDb.setFlier(entry.band, entry.slug, await fliersDb.storeFlier(entry.band, entry.slug, flier));
     return c.redirect(publish ? `/${entry.band}/${entry.slug}` : `/${entry.band}/${entry.slug}/edit?saved=1`);
   });
 
@@ -547,12 +564,22 @@ export default function mainRoutes(app) {
     if (values.shortlink && !(await entriesDb.shortlinkIsFree(band.slug, values.shortlink, entry.slug))) {
       return shortlinkTaken();
     }
+    const flier = await flierFromForm(form);
+    if (flier?.error) {
+      errors.flier = flier.error;
+      return c.html(views.editorPage(c, { band, entry, values: form, errors }), 400);
+    }
     let saved;
     try {
       saved = await entriesDb.saveEntry(band.slug, entry.slug, c.get('user'), values, action);
     } catch (err) {
       if (err instanceof entriesDb.ShortlinkTaken) return shortlinkTaken();
       throw err;
+    }
+    // A new file replaces the old flier; the "remove" box takes it away.
+    if (flier || form.removeFlier === '1') {
+      await entriesDb.setFlier(band.slug, entry.slug, flier ? await fliersDb.storeFlier(band.slug, entry.slug, flier) : null);
+      await fliersDb.deleteFlier(band.slug, entry.slug, entry.flier);
     }
     return c.redirect(
       saved.status === 'published' ? `/${band.slug}/${entry.slug}` : `/${band.slug}/${entry.slug}/edit?saved=1`,
@@ -562,7 +589,9 @@ export default function mainRoutes(app) {
   app.post(`/${BAND}/${ENTRY}/delete`, async (c) => {
     const loaded = await loadEntry(c, { mustEdit: true });
     if (loaded instanceof Response) return loaded;
-    await entriesDb.deleteDraft(loaded.band.slug, loaded.entry.slug);
+    if (await entriesDb.deleteDraft(loaded.band.slug, loaded.entry.slug)) {
+      await fliersDb.deleteFlier(loaded.band.slug, loaded.entry.slug, loaded.entry.flier);
+    }
     return c.redirect(`/${loaded.band.slug}/drafts`);
   });
 
@@ -631,6 +660,35 @@ export default function mainRoutes(app) {
       errors.body = result.error;
     }
     return entryPage(c, loaded, { commentError: errors.body, commentDraft: values.body }, 400);
+  });
+
+  /* ---------- fliers ---------- */
+
+  // The two files behind an entry's flier: preview.webp (what pages show) and
+  // original.<ext> (what "Download" hands out). Same visibility as the entry.
+  app.get('/fliers/:band/:entry/:id/:file', async (c) => {
+    const loaded = await loadEntry(c);
+    if (loaded instanceof Response) return loaded;
+    const { band, entry } = loaded;
+    const flier = entry.flier;
+    const file = c.req.param('file');
+    const which = file === 'preview.webp' ? 'preview' : file === `original.${flier?.ext}` ? 'original' : null;
+    const found = flier?.id === c.req.param('id') && which
+      ? await fliersDb.readFlier(band.slug, entry.slug, flier, which)
+      : null;
+    if (!found) return c.html(errorPage(c, { status: 404 }), 404);
+
+    // The id changes with every upload, so a published flier's address can be cached for good.
+    c.header('Cache-Control', entry.status === 'published' ? 'public, max-age=31536000, immutable' : 'private, no-store');
+    c.header('Content-Type', found.contentType);
+    if (which === 'original') {
+      // Originals are whatever was uploaded. Never let one run as a page on our
+      // origin: no scripts, and SVG (which can carry them) only ever downloads.
+      c.header('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'");
+      const download = c.req.query('download') === '1' || flier.ext === 'svg';
+      c.header('Content-Disposition', `${download ? 'attachment' : 'inline'}; filename="${band.slug}-${entry.showDate}-flier.${flier.ext}"`);
+    }
+    return c.body(found.data);
   });
 
   /* ---------- short links ---------- */

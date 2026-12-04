@@ -35,6 +35,9 @@ export const config = {
    */
   cookieSecret: env.COOKIE_SECRET || '',
 
+  /** Cloud Storage bucket for show fliers. Empty turns flier uploads off. */
+  flierBucket: env.FLIER_BUCKET || '',
+
   /** Set when running against the Firebase Auth emulator. */
   authEmulatorHost: env.FIREBASE_AUTH_EMULATOR_HOST || '',
 };

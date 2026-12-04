@@ -135,6 +135,12 @@
 
   /* ---- 4. Occasional twitch ---------------------------------------------- */
 
+  // Lightbox: the full-size flier is a :target and needs no script, but Esc
+  // should close it like everywhere else.
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && document.querySelector('.lightbox:target')) location.hash = '#flier';
+  });
+
   if (!reduceMotion) {
     var twitchy = document.querySelectorAll('[data-glitch]');
     if (twitchy.length) {

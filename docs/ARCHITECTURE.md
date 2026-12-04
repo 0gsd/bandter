@@ -39,6 +39,7 @@ sign-in. There is no build step and no client-side framework.
 /<band>/<entry>/edit      edit (band admins)
 /<band>/<entry>/history   every published version, with diffs
 /<band>/<short>           an entry's short link; redirects to its long address
+/fliers/<band>/<entry>/<id>/…   an entry's flier: preview.webp and original.<ext>
 ```
 
 Band slugs start with a letter and entry slugs start with the show date
@@ -96,6 +97,7 @@ goes through `src/data/*` using the Admin SDK.
 | `entries/…/versions/{n}` | snapshot of the content fields | One per published change |
 | `claps/{entryId}_{uid}` | `value` (1–11) plus entry title/date for profiles | One per fan per entry |
 | `comments/{id}` | `entryId`, `uid`, `fanName`, `body` | Plain text |
+| *(Cloud Storage)* `fliers/{band}/{entry}/{id}/` | `original.<ext>`, `preview.webp` | The entry's `flier` field describes it |
 | `shortlinks/{band}.{short}` | `band`, `slug` | Keeps an entry's short link unique within its band |
 | `subscriptions/{uid}_{band}` | `uid`, `band` | A fan follows a band; feeds `/me/feed` |
 | `crowdmates/{uidA}_{uidB}` | `members`, `status`, `requestedBy` | Fan ↔ fan |
@@ -151,6 +153,23 @@ Each time the *published* content of an entry changes, `version` goes up by one 
 snapshot is written to `versions/{n}`. Draft saves before the first publish are not
 versioned. The history page diffs version *n* against *n − 1* (`src/lib/history.js`).
 
+### Fliers
+
+An entry can carry one flier or poster (JPEG, PNG, GIF, WebP, AVIF, TIFF, SVG or PDF, up
+to 15 MB). `src/data/fliers.js` works out the type from the file's contents, makes a
+WebP preview with `sharp` (any shape, at most 2000 px on the long side) and stores both
+in a **private** Cloud Storage bucket. The server serves them itself at `/fliers/…`
+with the same visibility as the entry, so a draft's flier is as private as the draft.
+
+- Pages only ever show the preview. That makes TIFF and SVG viewable everywhere and
+  means an uploaded SVG's scripts can never run on a bandter page.
+- "Download" hands out the original, sandboxed by its own Content-Security-Policy; SVG
+  originals are only ever sent as attachments. JPEG originals are re-saved without EXIF,
+  because phone photos carry a location.
+- Every upload gets a new random id, so a flier's address never changes and can be
+  cached forever. Replacing or removing a flier deletes the old files.
+- Fliers are not part of the version history, and are used as the link-preview image.
+
 ### Best-of ranking
 
 An entry's rank is its total claps. The best-of page shows the top
@@ -165,7 +184,7 @@ An entry's rank is its total claps. The best-of page shows the top
 
 ## Things deliberately left out (good first projects)
 
-- Image uploads (setlist photos, band avatars)
+- More images: band avatars and banners, photos inside the banter
 - E-mail notifications when a registration is approved or rejected
 - Threaded comments, comment reporting
 - Hiding TAFLOC'd bands and fans from lists too (front page, best-of), not just their own pages
