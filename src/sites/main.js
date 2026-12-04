@@ -7,6 +7,7 @@ import * as entriesDb from '../data/entries.js';
 import * as clapsDb from '../data/claps.js';
 import * as commentsDb from '../data/comments.js';
 import * as usersDb from '../data/users.js';
+import { cached } from '../lib/cache.js';
 import { renderBanter } from '../lib/markdown.js';
 import { diffVersions } from '../lib/history.js';
 import {
@@ -23,8 +24,40 @@ export default function mainRoutes(app) {
   /* ---------- front page and directory ---------- */
 
   app.get('/', async (c) => {
-    const [bands, recent] = await Promise.all([bandsDb.listApprovedBands(), entriesDb.recentEntries(12)]);
-    return c.html(views.homePage(c, { bands, recent }));
+    // Everything the front page shows, gathered once and kept for half a minute.
+    const data = await cached('home:data', 30_000, async () => {
+      const [bands, latest, best] = await Promise.all([
+        bandsDb.listApprovedBands(),
+        entriesDb.recentEntries(60),
+        entriesDb.bestOf(),
+      ]);
+      // The newest couple of entries per band, for the leaves of the tree.
+      const leaves = new Map();
+      for (const entry of [...latest].sort((a, b) => b.showDate.localeCompare(a.showDate))) {
+        const list = leaves.get(entry.band) || [];
+        if (list.length < 2) leaves.set(entry.band, [...list, entry]);
+      }
+      return {
+        bands,
+        recent: latest.slice(0, 10),
+        leaves,
+        best: best.entries.slice(0, 3),
+        topBands: [...bands].sort((a, b) => (b.clapTotal || 0) - (a.clapTotal || 0)).slice(0, 8),
+        stats: {
+          bands: bands.length,
+          entries: bands.reduce((sum, b) => sum + (b.entryCount || 0), 0),
+          claps: bands.reduce((sum, b) => sum + (b.clapTotal || 0), 0),
+        },
+      };
+    });
+    return c.html(views.homePage(c, data));
+  });
+
+  // "Next blog »" — hop to a random band, like the old blog navbars did.
+  app.get('/random', async (c) => {
+    const bands = await bandsDb.listApprovedBands();
+    if (!bands.length) return c.redirect('/bands');
+    return c.redirect(`/${bands[Math.floor(Math.random() * bands.length)].slug}/`);
   });
 
   app.get('/bands', async (c) => c.html(views.bandsPage(c, { bands: await bandsDb.listApprovedBands() })));

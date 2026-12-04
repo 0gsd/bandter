@@ -2,8 +2,8 @@
 //
 //   claps/{entryId}_{uid}   { entryId, band, slug, uid, value, updatedAt, … }
 //
-// The entry keeps running totals (clapTotal, clapCount) so listings and the
-// best-of page never have to add anything up.
+// The entry keeps running totals (clapTotal, clapCount), and so does the band
+// (clapTotal), so listings and the best-of page never have to add anything up.
 
 import { FieldValue } from 'firebase-admin/firestore';
 import { db } from '../firebase.js';
@@ -11,6 +11,7 @@ import { entryId } from './entries.js';
 
 const claps = db.collection('claps');
 const entries = db.collection('entries');
+const bands = db.collection('bands');
 
 const clapRef = (id, uid) => claps.doc(`${id}_${uid}`);
 
@@ -45,6 +46,8 @@ export async function setClap(entry, user, value) {
       clapTotal: FieldValue.increment(value - previous),
       clapCount: FieldValue.increment(clapSnap.exists ? 0 : 1),
     });
+    // Band-wide total, for the front page's most-clapped bands.
+    tx.update(bands.doc(entry.band), { clapTotal: FieldValue.increment(value - previous) });
   });
 }
 

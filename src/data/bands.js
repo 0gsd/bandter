@@ -8,6 +8,7 @@
 
 import { FieldValue } from 'firebase-admin/firestore';
 import { db } from '../firebase.js';
+import { cached, forget } from '../lib/cache.js';
 
 const bands = db.collection('bands');
 const registrations = db.collection('registrations');
@@ -24,19 +25,19 @@ export async function getBand(slug) {
 }
 
 /** Every approved band, A–Z. Cached briefly: it's on the front page. */
-let directoryCache = { at: 0, list: [] };
-export async function listApprovedBands({ fresh = false } = {}) {
-  if (!fresh && Date.now() - directoryCache.at < 60_000) return directoryCache.list;
-  const snap = await bands.where('status', '==', 'approved').get();
-  const list = snap.docs
-    .map((d) => d.data())
-    .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
-  directoryCache = { at: Date.now(), list };
-  return list;
+export function listApprovedBands() {
+  return cached('bands:approved', 60_000, async () => {
+    const snap = await bands.where('status', '==', 'approved').get();
+    return snap.docs
+      .map((d) => d.data())
+      .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
+  });
 }
 
+/** Call after anything that changes which bands are listed or how. */
 export function forgetDirectoryCache() {
-  directoryCache = { at: 0, list: [] };
+  forget('bands:');
+  forget('home:');
 }
 
 /** Every band regardless of status (admin site). */
@@ -143,6 +144,7 @@ export async function approveRegistration(id, { slug: slugOverride, note = '' } 
         ownerUid: reg.requesterUid,
         status: 'approved',
         entryCount: 0,
+        clapTotal: 0,
         createdAt: FieldValue.serverTimestamp(),
       });
       tx.update(regRef, { status: 'approved', slug: finalSlug, note, reviewedAt: FieldValue.serverTimestamp() });

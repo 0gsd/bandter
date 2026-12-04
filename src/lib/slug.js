@@ -9,7 +9,7 @@ export const RESERVED_SLUGS = new Set([
   'bestof', 'best-of', 'blog', 'claps', 'comments', 'contact', 'css', 'dashboard',
   'drafts', 'edit', 'fan', 'fans', 'faq', 'favicon', 'feed', 'help', 'home', 'img',
   'index', 'js', 'legal', 'login', 'logout', 'me', 'new', 'null', 'post', 'posts',
-  'privacy', 'register', 'robots', 'rss', 'search', 'session', 'settings', 'signin',
+  'privacy', 'random', 'register', 'robots', 'rss', 'search', 'session', 'settings', 'signin',
   'signout', 'signup', 'sitemap', 'static', 'superfan', 'superfans', 'support',
   'terms', 'undefined', 'user', 'users', 'www',
 ]);

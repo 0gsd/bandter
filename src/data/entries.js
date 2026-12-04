@@ -10,6 +10,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { db } from '../firebase.js';
 import { entrySlug } from '../lib/slug.js';
 import { bestOfSize } from '../lib/rank.js';
+import { forget } from '../lib/cache.js';
 import { listApprovedBands } from './bands.js';
 
 const entries = db.collection('entries');
@@ -61,6 +62,12 @@ export async function archiveYears(band) {
   const years = [...counts].map(([year, count]) => ({ year, count })).sort((a, b) => b.year.localeCompare(a.year));
   yearsCache.set(band, { at: Date.now(), years });
   return years;
+}
+
+/** Drop cached lists that a new or changed entry would make stale. */
+function entryChanged(band) {
+  yearsCache.delete(band);
+  forget('home:');
 }
 
 /** Drop entries whose band is suspended. */
@@ -130,7 +137,7 @@ export async function createEntry(band, user, values, { publish }) {
     }
     try {
       await batch.commit();
-      yearsCache.delete(band);
+      entryChanged(band);
       return { ...data, slug };
     } catch (err) {
       if (err.code !== ALREADY_EXISTS) throw err;
@@ -178,7 +185,7 @@ export async function saveEntry(band, slug, user, values, action) {
     tx.update(ref, update);
     return { ...current, ...update };
   });
-  yearsCache.delete(band);
+  entryChanged(band);
   return result;
 }
 
