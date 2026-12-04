@@ -62,7 +62,7 @@ function createSite(site, registerRoutes) {
       onFound: (_path, c) => c.header('Cache-Control', 'public, max-age=3600'),
     }),
   );
-  app.get('/favicon.ico', serveStatic({ path: './public/img/favicon.ico' }));
+  app.get('/favicon.ico', serveStatic({ path: './public/img/bandter-favicon.png' }));
   app.get('/robots.txt', (c) =>
     c.text(site === 'main' || site === 'bestof' ? 'User-agent: *\nAllow: /\n' : 'User-agent: *\nDisallow: /\n'),
   );

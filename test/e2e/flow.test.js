@@ -9,17 +9,16 @@ import assert from 'node:assert/strict';
 
 import { handle } from '../../src/app.js';
 import { auth } from '../../src/firebase.js';
-import { safeNext } from '../../src/config.js';
+import { safeNext, siteHost, siteUrl } from '../../src/config.js';
 
-const PASSWORD = 'bandter-e2e';
-const HOSTS = { main: 'localhost:8080', login: 'login.localhost:8080', admin: 'admin.localhost:8080', bestof: 'bestof.localhost:8080' };
+const HOSTS = Object.fromEntries(['main', 'login', 'admin', 'bestof'].map((site) => [site, siteHost(site)]));
 
-/** Create a user in the Auth emulator and return its bandter session cookie. */
+/** Create (or reuse) a user in the Auth emulator and return its bandter session cookie. */
 async function signIn(email) {
-  await auth.createUser({ email, emailVerified: true, password: PASSWORD }).catch(() => {});
+  const user = await auth.getUserByEmail(email).catch(() => auth.createUser({ email, emailVerified: true }));
   const res = await fetch(
-    `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo`,
-    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: PASSWORD, returnSecureToken: true }) },
+    `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=demo`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: await auth.createCustomToken(user.uid), returnSecureToken: true }) },
   );
   const { idToken } = await res.json();
   const session = await request('login', '/session', { method: 'POST', json: { idToken } });
@@ -69,7 +68,7 @@ test('public pages render for signed-out visitors', async () => {
 test('signed-out visitors are sent to the login site', async () => {
   const res = await request('main', '/register');
   assert.equal(res.status, 302);
-  assert.match(res.headers.get('location'), /^http:\/\/login\.localhost:8080\/\?next=/);
+  assert.ok(res.headers.get('location').startsWith(siteUrl('login', '/?next=')));
 });
 
 test('state-changing requests must come from our own pages', async () => {
@@ -80,10 +79,12 @@ test('state-changing requests must come from our own pages', async () => {
 });
 
 test('post-login redirects only go to our own sites', () => {
-  assert.equal(safeNext('http://admin.localhost:8080/x'), 'http://admin.localhost:8080/x');
-  assert.equal(safeNext('https://evil.example/'), 'http://localhost:8080/');
-  assert.equal(safeNext('javascript:alert(1)'), 'http://localhost:8080/');
-  assert.equal(safeNext(undefined), 'http://localhost:8080/');
+  const home = siteUrl('main', '/');
+  assert.equal(safeNext(siteUrl('admin', '/x')), siteUrl('admin', '/x'));
+  assert.equal(safeNext('https://evil.example/'), home);
+  assert.equal(safeNext(`http://evil.${HOSTS.main}/`), home);
+  assert.equal(safeNext('javascript:alert(1)'), home);
+  assert.equal(safeNext(undefined), home);
 });
 
 test('a band registers and waits for approval', async () => {

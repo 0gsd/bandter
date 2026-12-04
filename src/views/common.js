@@ -75,7 +75,8 @@ export function layout(c, { title, content, pageClass = '', hue, head = '', scri
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${title} · bandter</title>
   <link rel="stylesheet" href="/static/css/bandter.css">
-  <link rel="icon" href="/static/img/favicon.png">
+  <link rel="icon" type="image/svg+xml" href="/static/img/bandter-favicon.svg">
+  <link rel="alternate icon" type="image/png" href="/static/img/bandter-favicon.png">
   ${head}
 </head>
 <body class="site-${site} ${pageClass}"${hue === undefined ? '' : raw(` style="--band-hue: ${Number(hue)}"`)}>
