@@ -66,7 +66,7 @@ src/
   data/          everything that touches Firestore
   lib/           pure helpers: slugs, dates, Markdown, validation, ranking, diffs
   views/         HTML templates (plain functions)
-public/          stylesheet, images, the two small browser scripts
+public/          stylesheet, images, two small browser scripts (sign-in, page flourishes)
 design/          static mockups and the markup/style guide
 tools/           script that generates the crunchy image textures
 scripts/         seed data, deploy

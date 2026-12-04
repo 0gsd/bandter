@@ -23,6 +23,7 @@ sign-in. There is no build step and no client-side framework.
 ```
 /                         front page
 /bands                    every approved band
+/next                     hop to a random band ("next blog »")
 /register                 registration form (signed in)
 /me                       your fan name, your bands, your requests (signed in)
 /fan/<fan-name>           public fan profile

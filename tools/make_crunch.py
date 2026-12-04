@@ -319,9 +319,11 @@ def banding():
     rng = np.random.default_rng(100)
     n = 64
     y = np.linspace(0, 1, n)[:, None]
-    g = 238 - 150 * y ** 1.3 + (plasma(n, rng, 3, 2) - 0.5) * 10
+    g = 238 - 150 * y ** 1.3 + (plasma(n, rng, 3, 2) - 0.5) * 14
     a = np.dstack([g + 4, g, g - 6])
-    im = crush(to_img(a), q=4, gens=100, rng=rng, roll=(4, 0))
+    # q=14 keeps eight distinct, slightly out-of-order steps with only mild
+    # horizontal noise; any lower and the noise rows fight the text on top
+    im = crush(to_img(a), q=14, gens=100, rng=rng, roll=(4, 0))
     save(im.convert("L"), "banding.png", 0)
 
 

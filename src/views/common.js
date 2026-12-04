@@ -22,7 +22,7 @@ export function hereUrl(c) {
 /** A stable 0–359 hue from any string, so each band and fan gets its own tint. */
 export function hueOf(text) {
   let h = 0;
-  for (const ch of String(text)) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  for (const ch of String(text)) h = (h * 17 + ch.charCodeAt(0)) % 360;
   return h;
 }
 
@@ -81,7 +81,7 @@ function navstrip(c) {
       <ul class="navstrip__links">
         <li><a href="${main('/bands')}">all bands</a></li>
         <li><a href="${siteUrl('bestof', '/')}">best of</a></li>
-        <li><a href="${main('/random')}" title="A random band">next blog &raquo;</a></li>
+        <li><a href="${main('/next')}" title="A random band">next blog &raquo;</a></li>
       </ul>
       <ul class="navstrip__user">
         ${user
@@ -133,7 +133,7 @@ function footer() {
         <a href="${main('/bands')}">Free Setlists</a>
         <a href="${siteUrl('bestof', '/')}">Top Rated Banter</a>
         <a href="${main('/register')}">Register Band Online</a>
-        <a href="${main('/random')}">Random Blog</a>
+        <a href="${main('/next')}">Random Blog</a>
         <a href="${siteUrl('login', '/')}">Sign In Free</a>
         <a href="https://github.com/0gsd/bandter">View Source</a>
       </p>

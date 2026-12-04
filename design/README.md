@@ -207,6 +207,12 @@ Directly under the banner. Site pages get tabs, band pages get a breadcrumb path
 On the band index the path is two items and `kgw/` is the
 `<span aria-current="page">`.
 
+The datamosh drips under the banner are drawn by `.strip::before`, behind the
+tab and crumb labels, and hang `--drip` (12px, 9px on phones) below the strip.
+That is deliberately less than the top padding of `.col-main` / `.col-side`
+(22px, 16px on phones) so the first heading always clears them; keep that
+relationship if you change either number.
+
 ### Footer
 
 Identical everywhere (login has its own short version). The "related searches"
@@ -280,7 +286,10 @@ the band page's wrapper:
 ```
 
 It recolours the banner photo, the drips, box heads, the details table, entry
-titles, date chips, blockquotes and comment rows. The same works on any single
+titles, date chips, table heads, blockquotes and comment rows. (The stylesheet
+derives `--band`, `--band-mid`, `--band-dark`, `--band-head`, `--band-label` and
+`--band-value` from it; text only ever sits on the dark or the pale ones, so any
+hue stays readable.) The same works on any single
 element that should take a band's colour in a mixed list, as on the home page:
 `<article class="entry" style="--band-hue: 288">`, `<li style="--band-hue: 288">`
 in the tree.

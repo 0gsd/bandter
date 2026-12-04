@@ -305,16 +305,20 @@ body::before {
 
 /* --- strip: tabs (site pages) or crumbs (band pages) --------------------- */
 /* The drips hanging off the banner are a separate RGBA image painted on
-   ::before, stretched to 4x like the banner so the columns line up. */
+   ::before, stretched to 4x like the banner so the columns line up. They
+   sit behind the tab / crumb labels (z-index -1 inside the strip) and hang
+   --drip below the strip. --drip must stay smaller than the top padding of
+   .col-main / .col-side so the first heading always clears them. */
 .strip {
   position: relative; z-index: 1;
   display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 4px;
+  --drip: 12px;
   min-height: 38px; padding: 8px 14px 0;
   background: var(--logo-night); color: #fff;
   border-bottom: 3px solid #000;
 }
 .strip::before {
-  content: ""; position: absolute; left: 0; right: 0; top: 0; height: calc(100% + 17px); z-index: -1;
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: calc(100% + 3px + var(--drip)); z-index: -1;
   background: url(../img/melt-main.png) 0 0 / 100% 100% no-repeat;
   pointer-events: none;
 }
@@ -327,17 +331,21 @@ body::before {
 .tabs a {
   display: block; padding: 6px 13px 5px;
   font: bold 13px var(--font-head); text-decoration: none;
-  color: #fff; background: #7d7dd0 url(../img/banding.png) 0 0 / 128px 100% repeat-x;
-  background-blend-mode: multiply;
-  text-shadow: 0 1px 0 #000;
+  /* Label legibility comes first: a solid face, with the banding texture
+     only as a soft-light sheen, and the glitch kept to the tab's edges
+     (the misregistered cyan / magenta side shadows). */
+  color: #fff; background: #4a4496 url(../img/banding.png) 0 0 / 128px 100% repeat-x;
+  background-blend-mode: soft-light;
+  text-shadow: 0 1px 0 #000, 0 0 2px #000;
   border: 1px solid #000; border-bottom: 0;
   border-radius: 9px 9px 0 0;
+  box-shadow: -2px 0 0 var(--cyan), 2px 0 0 var(--hot);
 }
 .tabs a:hover, .tabs a:focus-visible { background-color: var(--acid); color: #000; text-shadow: none; }
 .tabs a[aria-current="page"] {
   background: var(--paper); color: #000; text-shadow: none; position: relative; top: 3px; padding-bottom: 8px;
 }
-.tabs .tabs__cta a { background-color: var(--orange); }
+.tabs .tabs__cta a { background-color: #e04e00; }
 
 .crumbs { align-items: center; padding-bottom: 8px; font: bold 13px var(--font-mono); }
 .crumbs li + li::before { content: "\25B8"; margin-right: 4px; color: var(--acid); }
@@ -980,7 +988,7 @@ del.diff__line::before { content: "\2212\00a0"; }
 .titlebar p { margin: 0; font-size: 11px; }
 .site-admin .strip { background: #d4d0c8; color: #000; border-bottom: 2px groove #fff; min-height: 0; padding-top: 6px; }
 .site-admin .strip::before { content: none; }
-.site-admin .tabs a { border-radius: 3px 3px 0 0; background: #d4d0c8; color: #000; border: 2px outset #fff; border-bottom: 0; font: 13px Tahoma, Verdana, sans-serif; }
+.site-admin .tabs a { border-radius: 3px 3px 0 0; background: #d4d0c8; color: #000; text-shadow: none; box-shadow: none; border: 2px outset #fff; border-bottom: 0; font: 13px Tahoma, Verdana, sans-serif; }
 .site-admin .tabs a[aria-current="page"] { top: 2px; font-weight: bold; }
 .site-admin .col-main { padding: 14px 16px 24px; }
 .site-admin .pagehead { font: bold 16px Tahoma, Verdana, sans-serif; text-shadow: none; border-bottom: 2px groove #fff; }
@@ -1130,7 +1138,7 @@ del.diff__line::before { content: "\2212\00a0"; }
   .banner::before { background-size: auto 100%; }       /* keep blocks square-ish: crop, don't squash */
   .banner__title { font-size: 44px; }
   .banner--bestof .banner__title { font-size: 54px; }
-  .strip { padding: 8px 8px 0; }
+  .strip { --drip: 9px; padding: 8px 8px 0; }
   .strip::before { background-size: 960px 100%; }
   .tabs a { padding: 6px 9px 5px; }
   .field { grid-template-columns: minmax(0, 1fr); }

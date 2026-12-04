@@ -54,7 +54,7 @@ export default function mainRoutes(app) {
   });
 
   // "Next blog »" — hop to a random band, like the old blog navbars did.
-  app.get('/random', async (c) => {
+  app.get('/next', async (c) => {
     const bands = await bandsDb.listApprovedBands();
     if (!bands.length) return c.redirect('/bands');
     return c.redirect(`/${bands[Math.floor(Math.random() * bands.length)].slug}/`);

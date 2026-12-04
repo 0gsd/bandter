@@ -77,7 +77,7 @@ ${user && bounce ? html`<meta http-equiv="refresh" content="2;url=${next}">` : '
     <a href="${main('/bands')}">Free Setlists</a>
     <a href="${siteUrl('bestof', '/')}">Top Rated Banter</a>
     <a href="${main('/register')}">Register Band Online</a>
-    <a href="${main('/random')}">Random Blog</a>
+    <a href="${main('/next')}">Random Blog</a>
     <a href="${main('/')}">Back to bandter.org</a>
   </p>
   <p class="gateway__legal">login.bandter.org is the real sign-in page for bandter.org, even though it looks like this.<br>Not affiliated with any social network you are thinking of.</p>

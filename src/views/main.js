@@ -775,9 +775,9 @@ export function editorPage(c, { band, entry, values, errors, saved }) {
           attrs: { rows: 8, maxlength: LIMITS.setlist },
         })}
 
+        <label class="editor__label" for="f-body">Banter <span class="muted small">(Markdown)</span></label>
         <div class="editor__panes">
           <div class="editor__pane">
-            <label class="field__label" for="f-body">Banter <span class="muted small">(Markdown)</span></label>
             <div class="toolbar" role="toolbar" aria-label="Formatting" aria-controls="f-body">
               <button type="button" data-md="bold" title="Bold"><b>B</b></button>
               <button type="button" data-md="italic" title="Italic"><i>I</i></button>
@@ -880,7 +880,7 @@ export function historyPage(c, { band, entry, versions, from, to, changes }) {
             ${versions.map(
               (v) => html`<tr>
                 <td class="num">${v.n}${v.n === entry.version ? html` <span class="status status--approved">current</span>` : ''}</td>
-                <td><time datetime="${iso(v.savedAt)}">${stamp(v.savedAt)}</time></td>
+                <td class="nowrap"><time datetime="${iso(v.savedAt)}">${stamp(v.savedAt)}</time></td>
                 <td>${v.savedByName || band.name}</td>
                 <td>${v.n > 1 ? html`<a href="${url}/history?from=${v.n - 1}&amp;to=${v.n}">compare with ${v.n - 1}</a>` : html`<span class="muted">first published</span>`}</td>
               </tr>`,

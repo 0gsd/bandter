@@ -8,7 +8,7 @@ export const RESERVED_SLUGS = new Set([
   'about', 'admin', 'api', 'archive', 'assets', 'auth', 'band', 'bands', 'bandter',
   'bestof', 'best-of', 'blog', 'claps', 'comments', 'contact', 'css', 'dashboard',
   'drafts', 'edit', 'fan', 'fans', 'faq', 'favicon', 'feed', 'help', 'home', 'img',
-  'index', 'js', 'legal', 'login', 'logout', 'me', 'new', 'null', 'post', 'posts',
+  'index', 'js', 'legal', 'login', 'logout', 'me', 'new', 'next', 'null', 'post', 'posts',
   'privacy', 'random', 'register', 'robots', 'rss', 'search', 'session', 'settings', 'signin',
   'signout', 'signup', 'sitemap', 'static', 'superfan', 'superfans', 'support',
   'terms', 'undefined', 'user', 'users', 'www',
