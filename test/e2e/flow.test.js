@@ -166,6 +166,14 @@ test('the band writes: draft, publish, edit with history', async () => {
   assert.match(historyHtml, /<ins[^>]*>[^<]*goodbye/);
   assert.equal((await request('main', `${entryPath}/history?from=1&to=2`)).status, 200);
 
+  // Band admins get an obvious way back into the editor; visitors don't.
+  const editLink = new RegExp(`href="${entryPath}/edit"`);
+  assert.match(await (await request('main', entryPath, { cookie: band })).text(), editLink);
+  assert.match(await (await request('main', `/${slug}/`, { cookie: band })).text(), editLink);
+  assert.doesNotMatch(await (await request('main', entryPath)).text(), editLink);
+  assert.doesNotMatch(await (await request('main', `/${slug}/`, { cookie: fan })).text(), editLink);
+  assert.equal((await request('main', `${entryPath}/edit`, { cookie: band })).status, 200);
+
   const feed = await request('main', `/${slug}/feed.xml`);
   assert.match(feed.headers.get('content-type'), /atom/);
   assert.match(await feed.text(), /The Rust Room/);

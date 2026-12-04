@@ -52,8 +52,9 @@ const stats = (entry, url) => html`<span class="entry__stats"><a class="stat sta
  * @param {object} [opts]
  * @param {Map<string,string>} [opts.bandNames]  show each entry's band (front page)
  * @param {2|3} [opts.level]                     heading level of the date heads
+ * @param {boolean} [opts.canEdit]               show an "edit" link on each entry (band admins)
  */
-function entryList(entries, { bandNames, level = 2 } = {}) {
+function entryList(entries, { bandNames, level = 2, canEdit = false } = {}) {
   const dateTag = `h${level}`;
   const titleTag = `h${level + 1}`;
   let lastDate = '';
@@ -73,7 +74,7 @@ function entryList(entries, { bandNames, level = 2 } = {}) {
         ${raw(`<${titleTag} class="entry__title">`)}<a href="${url}">${entry.title}</a>${raw(`</${titleTag}>`)}
         ${whereLine(entry)}
         ${text ? html`<div class="entry__excerpt"><p>${text}</p></div>` : ''}
-        <p class="entry__foot">posted ${stamp(entry.publishedAt)} ${stats(entry, url)}</p>
+        <p class="entry__foot">posted ${stamp(entry.publishedAt)}${canEdit ? html` &middot; <a href="${url}/edit">edit this entry</a>` : ''} ${stats(entry, url)}</p>
       </article>`;
   });
 }
@@ -572,7 +573,7 @@ export function bandPage(c, { band, entries, years, page, year, hasMore, canEdit
       ${year ? html`<p class="notice">Shows from <strong>${year}</strong>. <a href="/${band.slug}/">Show all</a></p>` : ''}
 
       ${entries.length
-        ? entryList(entries)
+        ? entryList(entries, { canEdit })
         : html`<p class="empty">${canEdit ? html`Nothing here yet. <a href="/${band.slug}/new">Write your first entry</a>.` : 'No entries yet. They are probably still loading out.'}</p>`}
 
       ${pages > 1
@@ -671,7 +672,11 @@ export function entryPage(c, { band, entry, comments, myClaps, canEdit, canClap,
     banner: bandBanner(band),
     strip: bandCrumbs(band, { label: entry.showDate }),
     main: html`
-      ${isDraft ? html`<p class="notice notice--pending"><strong>Draft.</strong> Only band admins can see this. <a href="${url}/edit">Edit or publish it</a>.</p>` : ''}
+      ${canEdit
+        ? isDraft
+          ? html`<p class="notice notice--pending"><strong>Draft.</strong> Only band admins can see this. <a class="btn btn--small btn--primary" href="${url}/edit">Edit or publish</a></p>`
+          : html`<p class="notice"><strong>You run this blog.</strong> <a class="btn btn--small btn--primary" href="${url}/edit">Edit this entry</a> <span class="small muted">Change the setlist or banter as often as you like. Earlier versions stay in the public history.</span></p>`
+        : ''}
 
       <article class="entry entry--full">
         <h2 class="datehead"><time datetime="${entry.showDate}">${longDate(entry.showDate)}</time></h2>
@@ -688,7 +693,7 @@ export function entryPage(c, { band, entry, comments, myClaps, canEdit, canClap,
               <div class="banter">${raw(renderBanter(entry.body))}</div>`
           : ''}
 
-        <p class="entry__foot">posted by <a href="/${band.slug}/">${band.name}</a>${entry.publishedAt ? html` at <a href="${url}" rel="bookmark"><time datetime="${iso(entry.publishedAt)}">${stamp(entry.publishedAt)}</time></a>` : ''} ${stats({ ...entry, commentCount: comments.length }, '')}</p>
+        <p class="entry__foot">posted by <a href="/${band.slug}/">${band.name}</a>${entry.publishedAt ? html` at <a href="${url}" rel="bookmark"><time datetime="${iso(entry.publishedAt)}">${stamp(entry.publishedAt)}</time></a>` : ''}${canEdit ? html` &middot; <a href="${url}/edit">edit</a>` : ''} ${stats({ ...entry, commentCount: comments.length }, '')}</p>
       </article>
 
       ${clapometer(c, { band, entry, myClaps, canClap })}
