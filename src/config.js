@@ -29,6 +29,12 @@ export const config = {
     projectId: env.GOOGLE_CLOUD_PROJECT || '',
   },
 
+  /**
+   * Signs the "who last signed in on this browser" cookie (see src/auth.js).
+   * Without it that cookie isn't used, and TAFLOC only applies while signed in.
+   */
+  cookieSecret: env.COOKIE_SECRET || '',
+
   /** Set when running against the Firebase Auth emulator. */
   authEmulatorHost: env.FIREBASE_AUTH_EMULATOR_HOST || '',
 };

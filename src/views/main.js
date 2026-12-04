@@ -469,7 +469,7 @@ export function mePage(c, { bands, registrations, fanStats, mateCounts, justRegi
   });
 }
 
-export function fanPage(c, { fan, claps, comments, fanStats, bandNames, mates, mateTotal, relationship, sharesAMate }) {
+export function fanPage(c, { fan, claps, comments, fanStats, bandNames, mates, mateTotal, relationship, sharesAMate, canTafloc }) {
   const bandName = (slug) => bandNames.get(slug) || slug;
   return layout(c, {
     title: `${fan.fanName} — bandter.org`,
@@ -490,7 +490,7 @@ export function fanPage(c, { fan, claps, comments, fanStats, bandNames, mates, m
         : sharesAMate
           ? extended(`${fan.fanName} is in your extended network`)
           : ''}
-      ${crowdmateControl(c, fan, relationship)}
+      ${crowdmateControl(c, fan, relationship, { canTafloc })}
 
       <h2 class="subhead" id="crowdmates">Crowdmates (${mateTotal})</h2>
       ${mates.length

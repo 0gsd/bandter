@@ -98,6 +98,7 @@ goes through `src/data/*` using the Admin SDK.
 | `shortlinks/{band}.{short}` | `band`, `slug` | Keeps an entry's short link unique within its band |
 | `crowdmates/{uidA}_{uidB}` | `members`, `status`, `requestedBy` | Fan ↔ fan |
 | `billmates/{slugA}_{slugB}` | `members`, `status`, `requestedBy` | Band ↔ band |
+| `crowdmatesTurnaways/{by}_{other}`, `billmatesTurnaways/…` | `declines`, `tafloc` | One-directional: declines counted, and the block |
 
 Counters on the entry (`clapTotal`, `clapCount`, `commentCount`) are updated in the same
 transaction as the clap or comment, so list pages never add anything up. The composite
@@ -115,6 +116,26 @@ cancelling and removing all just delete the document.
   Nothing else is promoted anywhere.
 - **Billmates** are between bands and can only be managed by a band's admins, acting as
   the band. Accepted billmates show in a box on both blogs.
+
+#### TAFLOC (the block)
+
+*Turn Away For Lack Of Chill / Class / Composure / Common-decency.* Each time one side
+declines the other's request, a counter goes up in `crowdmatesTurnaways/{by}_{other}`
+(or `billmatesTurnaways/…`). After two declines, a third request shows a **TAFLOC?**
+button, which leads to a confirmation page. Once TAFLOC'd, the other side:
+
+- can't send another request;
+- gets "no such page" for the blocker: a fan's profile and comments, or a band's blog,
+  entries, history and feed (for everyone who runs the turned-away band);
+- isn't told, and can be let back in later with a clean slate.
+
+Whoever moderates an entry (its band's admins) and site admins still see everything.
+
+Since every page is public, signing out would normally undo this. So a second cookie,
+`bandter_seen`, remembers which fan last signed in on the browser and is deliberately
+not cleared on sign-out. It is HMAC-signed with `COOKIE_SECRET`, grants no access, and
+is only consulted for these visibility checks (`blockedAs()` in `src/auth.js`).
+Clearing cookies gets around it until the next sign-in; that's accepted.
 
 ### Version history
 
@@ -139,6 +160,6 @@ An entry's rank is its total claps. The best-of page shows the top
 - Image uploads (setlist photos, band avatars)
 - E-mail notifications when a registration is approved or rejected
 - Threaded comments, comment reporting
-- Blocking a fan or band from sending mate requests
+- Hiding TAFLOC'd bands and fans from lists too (front page, best-of), not just their own pages
 - Search
 - Per-band themes beyond the automatic accent colour

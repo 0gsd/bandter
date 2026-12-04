@@ -42,3 +42,12 @@ export function request(site, path, { method = 'GET', cookie, form, json, origin
 export async function fanNameOf(cookie) {
   return (await (await request('main', '/me', { cookie })).text()).match(/\/fan\/([a-z0-9_-]+)/)[1];
 }
+
+/**
+ * The "who last signed in on this browser" cookie for a session: what a
+ * browser would still be holding after that fan signs out.
+ */
+export async function seenCookieOf(sessionCookie) {
+  const res = await request('main', '/bands', { cookie: sessionCookie });
+  return res.headers.getSetCookie().find((cookie) => cookie.startsWith('bandter_seen=')).split(';')[0];
+}

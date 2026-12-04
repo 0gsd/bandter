@@ -1,13 +1,13 @@
 // bandter.org — the front page, every band's blog, fan profiles, and the
 // forms bands use to register and write.
 
-import { requireUser } from '../auth.js';
+import { requireUser, blockedAs } from '../auth.js';
 import * as bandsDb from '../data/bands.js';
 import * as entriesDb from '../data/entries.js';
 import * as clapsDb from '../data/claps.js';
 import * as commentsDb from '../data/comments.js';
 import * as usersDb from '../data/users.js';
-import { crowdmates, billmates, applyMateAction } from '../data/mates.js';
+import { crowdmates, billmates, applyMateAction, DECLINES_BEFORE_TAFLOC } from '../data/mates.js';
 import { cached } from '../lib/cache.js';
 import { defaultShortlink } from '../lib/slug.js';
 import { renderBanter } from '../lib/markdown.js';
@@ -17,7 +17,7 @@ import {
 } from '../lib/validate.js';
 import { errorPage } from '../views/common.js';
 import * as views from '../views/main.js';
-import { crowdmatesPage, billmatesPage } from '../views/mates.js';
+import { crowdmatesPage, billmatesPage, taflocPage } from '../views/mates.js';
 import { bandFeed } from '../views/feed.js';
 
 const BAND = ':band{[a-z][a-z0-9-]*}';
@@ -121,61 +121,97 @@ export default function mainRoutes(app) {
 
   /* ---------- fan profiles ---------- */
 
+  /**
+   * The fan a URL names, or a 404 Response: when there is no such fan, and also
+   * when that fan has TAFLOC'd the viewer (to whom they no longer exist). The
+   * viewer is whoever is signed in or, signed out, whoever this browser last was.
+   */
+  async function loadFan(c, lookup = usersDb.getUserByFanName(c.req.param('name'))) {
+    const fan = await lookup;
+    const viewer = blockedAs(c);
+    const hidden = fan && viewer && !c.get('user')?.isAdmin && (await crowdmates.hasTaflocd(fan.uid, viewer));
+    return fan && !hidden ? fan : c.html(errorPage(c, { status: 404 }), 404);
+  }
+
   app.get('/fan/:name', async (c) => {
-    const fan = await usersDb.getUserByFanName(c.req.param('name'));
-    if (!fan) return c.html(errorPage(c, { status: 404 }), 404);
+    const fan = await loadFan(c);
+    if (fan instanceof Response) return fan;
     const user = c.get('user');
     const isOther = Boolean(user) && user.uid !== fan.uid;
-    const [claps, comments, fanStats, bands, theirs, mine] = await Promise.all([
+    const [claps, comments, fanStats, bands, theirs, mine, hiddenFromMe] = await Promise.all([
       clapsDb.clapsByUser(fan.uid),
       commentsDb.commentsByUser(fan.uid),
       fanStatsFor(fan.uid),
       bandsDb.listApprovedBands(),
       crowdmates.list(fan.uid),
       isOther ? crowdmates.list(user.uid) : null,
+      blockedAs(c) && blockedAs(c) !== fan.uid && !user?.isAdmin ? crowdmates.blockersOf(blockedAs(c)) : [],
     ]);
     const bandNames = new Map(bands.map((b) => [b.slug, b.name]));
 
     // How the viewer and this fan stand, and whether they share a crowdmate.
     let relationship = 'none';
     let sharesAMate = false;
+    let canTafloc = false;
     if (mine) {
       if (mine.mates.includes(fan.uid)) relationship = 'mates';
       else if (mine.outgoing.includes(fan.uid)) relationship = 'outgoing';
       else if (mine.incoming.includes(fan.uid)) relationship = 'incoming';
       sharesAMate = mine.mates.some((uid) => theirs.mates.includes(uid));
+      canTafloc = relationship === 'incoming' && (await crowdmates.canTafloc(user.uid, fan.uid));
     }
-    const mates = await usersDb.getUsers(theirs.mates.slice(0, 200));
+    const shownMates = theirs.mates.filter((uid) => !hiddenFromMe.includes(uid));
+    const mates = await usersDb.getUsers(shownMates.slice(0, 200));
     return c.html(views.fanPage(c, {
-      fan, claps, comments, fanStats, bandNames, mates, mateTotal: theirs.mates.length, relationship, sharesAMate,
+      fan, claps, comments, fanStats, bandNames, mates, mateTotal: shownMates.length, relationship, sharesAMate, canTafloc,
     }));
   });
 
   /* ---------- crowdmates: fan ↔ fan ---------- */
 
-  // Ask, accept, decline, cancel or remove. Always acts as the signed-in fan.
+  // Ask, accept, decline, cancel, remove, TAFLOC or un-TAFLOC. Always acts as the signed-in fan.
   app.post('/fan/:name/crowdmates', async (c) => {
     const user = requireUser(c);
     if (user instanceof Response) return user;
-    const fan = await usersDb.getUserByFanName(c.req.param('name'));
-    if (!fan) return c.html(errorPage(c, { status: 404 }), 404);
+    const fan = await loadFan(c);
+    if (fan instanceof Response) return fan;
     const form = await c.req.parseBody();
     const problem = await applyMateAction(crowdmates, form.action, user.uid, fan.uid);
     if (problem) return c.redirect(`/me/crowdmates?oops=${problem}`);
-    return c.redirect(form.back === '/me/crowdmates' ? '/me/crowdmates' : `/fan/${fan.fanName}`);
+    const toList = form.back === '/me/crowdmates' || ['tafloc', 'untafloc'].includes(form.action);
+    return c.redirect(toList ? '/me/crowdmates' : `/fan/${fan.fanName}`);
+  });
+
+  // "TAFLOC?" leads here first: say what it means and ask if they're sure.
+  app.get('/fan/:name/tafloc', async (c) => {
+    const user = requireUser(c);
+    if (user instanceof Response) return user;
+    const fan = await loadFan(c);
+    if (fan instanceof Response) return fan;
+    if (!(await crowdmates.canTafloc(user.uid, fan.uid))) return c.redirect('/me/crowdmates?oops=early');
+    return c.html(taflocPage(c, {
+      kind: 'crowdmate',
+      name: fan.fanName,
+      action: `/fan/${fan.fanName}/crowdmates`,
+      cancel: '/me/crowdmates',
+    }));
   });
 
   app.get('/me/crowdmates', async (c) => {
     const user = requireUser(c);
     if (user instanceof Response) return user;
-    const lists = await crowdmates.list(user.uid);
-    const [mates, incoming, outgoing, bands] = await Promise.all([
+    const [lists, taflocdUids] = await Promise.all([crowdmates.list(user.uid), crowdmates.taflocdBy(user.uid)]);
+    const [mates, incoming, outgoing, taflocd, declines, bands] = await Promise.all([
       usersDb.getUsers(lists.mates),
       usersDb.getUsers(lists.incoming),
       usersDb.getUsers(lists.outgoing),
+      usersDb.getUsers(taflocdUids),
+      crowdmates.declineCounts(user.uid, lists.incoming),
       bandsDb.listApprovedBands(),
     ]);
     const bandNames = new Map(bands.map((b) => [b.slug, b.name]));
+    // Fans asking for a third time, after two declines, can be TAFLOC'd.
+    const taflocable = new Set(incoming.filter((f) => declines.get(f.uid) >= DECLINES_BEFORE_TAFLOC).map((f) => f.fanName));
 
     // The feed: what crowdmates clapped for and commented on, newest first.
     const fanNames = new Map(mates.map((m) => [m.uid, m.fanName]));
@@ -192,13 +228,15 @@ export default function mainRoutes(app) {
       .sort((a, b) => (b.at?.toMillis() ?? 0) - (a.at?.toMillis() ?? 0))
       .slice(0, 50);
 
-    return c.html(crowdmatesPage(c, { mates, incoming, outgoing, feed, bandNames, error: c.req.query('oops') || '' }));
+    return c.html(crowdmatesPage(c, {
+      mates, incoming, outgoing, taflocd, taflocable, feed, bandNames, error: c.req.query('oops') || '',
+    }));
   });
 
   /** Comments link to their author by uid, so links survive a fan-name change. */
   app.get('/fan-id/:uid', async (c) => {
-    const fan = await usersDb.getUser(c.req.param('uid'));
-    return fan ? c.redirect(`/fan/${fan.fanName}`) : c.html(errorPage(c, { status: 404 }), 404);
+    const fan = await loadFan(c, usersDb.getUser(c.req.param('uid')));
+    return fan instanceof Response ? fan : c.redirect(`/fan/${fan.fanName}`);
   });
 
   /* ---------- small JSON helpers for the editor ---------- */
@@ -245,8 +283,29 @@ export default function mainRoutes(app) {
     if (mustEdit && !canEdit) {
       return user ? c.html(errorPage(c, { status: 403 }), 403) : requireUser(c);
     }
+    // TAFLOC: if this band has turned away a band the viewer runs, the viewer
+    // doesn't get to see it (blog, entries, history, feed): signed in, or signed
+    // out on a browser they have signed in on.
+    const viewer = blockedAs(c);
+    if (viewer && !canEdit && !user?.isAdmin) {
+      const mine = await bandSlugsOf(viewer, user);
+      if (mine.length && (await billmates.hasTaflocdAny(band.slug, mine))) {
+        return c.html(errorPage(c, { status: 404 }), 404);
+      }
+    }
     return { band, canEdit };
   }
+
+  /**
+   * Slugs of the bands a fan runs. Asked on every band page, so kept for a minute.
+   * `user` is the signed-in user if that's who it is; for a signed-out visitor
+   * we only have the remembered uid and look the fan up.
+   */
+  const bandSlugsOf = (uid, user) =>
+    cached(`bands:mine:${uid}`, 60_000, async () => {
+      const who = user || (await usersDb.getUser(uid).then((u) => u && { email: u.email, emailVerified: true }));
+      return who ? (await bandsDb.bandsForUser(who)).map((b) => b.slug) : [];
+    });
 
   /** Load band + entry. Drafts are only visible to people who can edit the band. */
   async function loadEntry(c, opts) {
@@ -300,21 +359,48 @@ export default function mainRoutes(app) {
     const loaded = await loadBand(c, { mustEdit: true });
     if (loaded instanceof Response) return loaded;
     const { band } = loaded;
-    const [lists, approved] = await Promise.all([billmates.list(band.slug), bandsDb.listApprovedBands()]);
+    const [lists, approved, taflocdSlugs, hiddenFromUs] = await Promise.all([
+      billmates.list(band.slug),
+      bandsDb.listApprovedBands(),
+      billmates.taflocdBy(band.slug),
+      billmates.blockersOf(band.slug),
+    ]);
+    const declines = await billmates.declineCounts(band.slug, lists.incoming);
     const bySlug = new Map(approved.map((b) => [b.slug, b]));
     const toBands = (slugs) => slugs.map((slug) => bySlug.get(slug)).filter(Boolean);
-    const taken = new Set([band.slug, ...lists.mates, ...lists.incoming, ...lists.outgoing]);
+    // Not askable: ourselves, anyone already on a list, anyone we TAFLOC'd, anyone who TAFLOC'd us.
+    const taken = new Set([band.slug, ...lists.mates, ...lists.incoming, ...lists.outgoing, ...taflocdSlugs, ...hiddenFromUs]);
     return c.html(billmatesPage(c, {
       band,
       mates: toBands(lists.mates),
       incoming: toBands(lists.incoming),
       outgoing: toBands(lists.outgoing),
+      taflocd: toBands(taflocdSlugs),
+      taflocable: new Set(lists.incoming.filter((slug) => declines.get(slug) >= DECLINES_BEFORE_TAFLOC)),
       candidates: approved.filter((b) => !taken.has(b.slug)),
       error: c.req.query('oops') || '',
     }));
   });
 
-  // Ask, accept, decline, cancel or remove. Always acts as the band in the URL,
+  // "TAFLOC?" leads here first: say what it means and ask if they're sure.
+  app.get(`/${BAND}/billmates/tafloc`, async (c) => {
+    const loaded = await loadBand(c, { mustEdit: true });
+    if (loaded instanceof Response) return loaded;
+    const { band } = loaded;
+    const manage = `/${band.slug}/billmates`;
+    const other = await bandsDb.getBand(cleanString(c.req.query('other'), 40));
+    if (!other || !(await billmates.canTafloc(band.slug, other.slug))) return c.redirect(`${manage}?oops=early`);
+    return c.html(taflocPage(c, {
+      kind: 'billmate',
+      name: other.name,
+      action: manage,
+      fields: { other: other.slug },
+      cancel: manage,
+      band,
+    }));
+  });
+
+  // Ask, accept, decline, cancel, remove, TAFLOC or un-TAFLOC. Always acts as the band in the URL,
   // so only that band's admins get this far.
   app.post(`/${BAND}/billmates`, async (c) => {
     const loaded = await loadBand(c, { mustEdit: true });
@@ -325,7 +411,8 @@ export default function mainRoutes(app) {
     const manage = `/${band.slug}/billmates`;
     if (!other || other.status !== 'approved') return c.redirect(`${manage}?oops=unknown`);
     const problem = await applyMateAction(billmates, form.action, band.slug, other.slug);
-    if (problem) return c.redirect(`${manage}?oops=${problem}`);
+    // A band that TAFLOC'd us looks exactly like a band that doesn't exist.
+    if (problem) return c.redirect(`${manage}?oops=${problem === 'gone' ? 'unknown' : problem}`);
     // "back" may only be the other band's blog (the offer box lives there).
     return c.redirect(form.back === `/${other.slug}/` ? form.back : manage);
   });
@@ -440,12 +527,15 @@ export default function mainRoutes(app) {
   const entryPage = async (c, loaded, extra = {}, status = 200) => {
     const { band, entry, canEdit } = loaded;
     const user = c.get('user');
-    const [comments, myClaps, years, neighbours] = await Promise.all([
+    const [allComments, hiddenFromMe, myClaps, years, neighbours] = await Promise.all([
       commentsDb.listComments(entry),
+      // Whoever moderates this entry has to see everything.
+      blockedAs(c) && !canEdit ? crowdmates.blockersOf(blockedAs(c)) : [],
       user ? clapsDb.getClap(entry, user.uid) : 0,
       entriesDb.archiveYears(band.slug),
       entry.status === 'published' ? entriesDb.neighbours(entry) : { older: null, newer: null },
     ]);
+    const comments = allComments.filter((comment) => !hiddenFromMe.includes(comment.uid));
     // Band members don't get to clap for their own shows.
     const canClap = Boolean(user) && !bandsDb.isBandAdmin(user, band);
     return c.html(views.entryPage(c, { band, entry, comments, myClaps, canEdit, canClap, years, neighbours, ...extra }), status);

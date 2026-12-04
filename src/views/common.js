@@ -10,7 +10,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { html, raw } from 'hono/html';
-import { siteUrl } from '../config.js';
+import { config, siteUrl } from '../config.js';
 import { loginUrl } from '../auth.js';
 
 export { html, raw };
@@ -22,7 +22,8 @@ export { html, raw };
  */
 const fingerprints = new Map();
 export function asset(path) {
-  if (!fingerprints.has(path)) {
+  // In local dev the file may change under a running server, so look every time.
+  if (config.insecure || !fingerprints.has(path)) {
     let version = '0';
     try {
       version = createHash('sha1').update(readFileSync(`./public/${path}`)).digest('hex').slice(0, 10);

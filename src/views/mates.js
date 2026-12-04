@@ -3,6 +3,7 @@
 
 import { loginUrl } from '../auth.js';
 import { stamp, iso } from '../lib/dates.js';
+import { TAFLOC_MEANS } from '../data/mates.js';
 import {
   html, layout, siteTabs, box, avatar, plural, hueOf, bandBanner, bandCrumbs,
 } from './common.js';
@@ -38,26 +39,35 @@ const ERRORS = {
   limit: 'You have a lot of requests out already. Wait for some answers first.',
   self: 'You can’t add yourself.',
   unknown: 'That band isn’t on bandter (or isn’t approved yet).',
+  taflocd: 'You TAFLOC’d them. Let them back in first if you have changed your mind.',
+  early: 'TAFLOC is only for a third request, after you have already said no twice.',
 };
+
+/** The "TAFLOC?" button: spells itself out on hover, then goes to a confirmation page. */
+function taflocLink(href) {
+  return html`<a class="btn btn--small btn--danger tip" href="${href}" data-tip="${TAFLOC_MEANS}" aria-label="TAFLOC? ${TAFLOC_MEANS}">TAFLOC?</a>`;
+}
 const errorNotice = (code) => (code ? html`<p class="notice notice--err">${ERRORS[code] || 'That didn’t work.'}</p>` : '');
 
 /**
- * The three lists on a "manage your mates" page.
+ * The lists on a "manage your mates" page.
  * @param {object} lists
  * @param {{ id: string, name: string, href: string }[]} lists.incoming
  * @param {{ id: string, name: string, href: string }[]} lists.outgoing
  * @param {{ id: string, name: string, href: string }[]} lists.mates
+ * @param {{ id: string, name: string, href: string }[]} lists.taflocd   who you have turned away for good
+ * @param {Set<string>} lists.taflocable   ids in `incoming` asking for a third time
  * @param {(id: string, action: string, label: string, kind?: string) => unknown} button
- * @param {{ noun: string, empty: unknown }} words
+ * @param {{ noun: string, empty: unknown, taflocUrl: (id: string) => string }} words
  */
-function manageLists({ incoming, outgoing, mates }, button, { noun, empty }) {
-  const table = (rows, actions) => html`
+function manageLists({ incoming, outgoing, mates, taflocd, taflocable }, button, { noun, empty, taflocUrl }) {
+  const table = (rows, actions, note = () => '') => html`
     <div class="tablewrap">
       <table class="datatable">
         <tbody>
           ${rows.map(
             (row) => html`<tr>
-              <td>${avatar(row.name, { small: true })} <a href="${row.href}"><strong>${row.name}</strong></a></td>
+              <td>${avatar(row.name, { small: true })} <a href="${row.href}"><strong>${row.name}</strong></a>${note(row)}</td>
               <td class="nowrap right">${actions(row)}</td>
             </tr>`,
           )}
@@ -68,7 +78,11 @@ function manageLists({ incoming, outgoing, mates }, button, { noun, empty }) {
   return html`
     ${incoming.length
       ? html`<h2 class="subhead" id="requests">Requests waiting for you <span class="count">${incoming.length}</span></h2>
-          ${table(incoming, (row) => html`${button(row.id, 'accept', 'Accept', 'ok')} ${button(row.id, 'remove', 'Decline', 'danger')}`)}`
+          ${table(
+            incoming,
+            (row) => html`${button(row.id, 'accept', 'Accept', 'ok')} ${button(row.id, 'remove', 'Decline', 'danger')}${taflocable.has(row.id) ? html` ${taflocLink(taflocUrl(row.id))}` : ''}`,
+            (row) => (taflocable.has(row.id) ? html` <span class="small muted">&mdash; asking again after two no&rsquo;s</span>` : ''),
+          )}`
       : ''}
 
     <h2 class="subhead" id="list">Your ${noun} (${mates.length})</h2>
@@ -77,13 +91,65 @@ function manageLists({ incoming, outgoing, mates }, button, { noun, empty }) {
     ${outgoing.length
       ? html`<h2 class="subhead" id="sent">Requests you sent <span class="count">${outgoing.length}</span></h2>
           ${table(outgoing, (row) => html`<span class="status status--pending">waiting</span> ${button(row.id, 'remove', 'Cancel')}`)}`
+      : ''}
+
+    ${taflocd.length
+      ? html`<h2 class="subhead" id="taflocd">TAFLOC&rsquo;d <span class="count">${taflocd.length}</span></h2>
+          <p class="small muted">${TAFLOC_MEANS}. They can&rsquo;t ask again and can&rsquo;t see you, signed in or not. They aren&rsquo;t told.</p>
+          ${table(taflocd, (row) => html`<span class="status status--rejected">TAFLOC&rsquo;d</span> ${button(row.id, 'untafloc', 'Let back in')}`)}`
       : ''}`;
+}
+
+/**
+ * The "are you sure?" screen before a TAFLOC.
+ * @param {object} page
+ * @param {'crowdmate'|'billmate'} page.kind
+ * @param {string} page.name      who is about to be turned away
+ * @param {string} page.action    where the confirming form posts
+ * @param {Record<string,string>} [page.fields]  extra hidden fields
+ * @param {string} page.cancel    where "never mind" goes
+ * @param {object} [page.band]    the band doing it (billmates)
+ */
+export function taflocPage(c, { kind, name, action, fields = {}, cancel, band }) {
+  const forBand = kind === 'billmate';
+  return layout(c, {
+    title: `TAFLOC ${name}?`,
+    pageClass: 'page-tafloc',
+    ...(band ? { hue: hueOf(band.slug), banner: bandBanner(band), strip: bandCrumbs(band, { label: 'billmates', href: cancel }, { label: 'TAFLOC?' }) } : { strip: siteTabs() }),
+    main: html`
+      <div class="errorpage">
+        <p class="errorpage__code" data-text="TAFLOC?" data-glitch>TAFLOC?</p>
+        <h1 class="errorpage__title">${TAFLOC_MEANS}</h1>
+        <p class="errorpage__text"><strong>${name}</strong> has asked to be your ${forBand ? `band’s billmate` : 'crowdmate'} again, after you said no twice. You can simply decline a third time. Or you can TAFLOC them.</p>
+      </div>
+
+      <h2 class="subhead">If you TAFLOC ${name}</h2>
+      <ul>
+        <li>This request is thrown out, and they can&rsquo;t send another.</li>
+        ${forBand
+          ? html`<li>The people who run ${name} can no longer see <strong>${band.name}</strong>&rsquo;s blog or anything on it: entries, setlists, history, feed.</li>`
+          : html`<li>They can no longer see your profile, your comments, or you in anyone&rsquo;s crowdmates.</li>`}
+        <li>Signing out doesn&rsquo;t get around it: their browser remembers who they are.</li>
+        <li>They aren&rsquo;t told. To them, ${forBand ? 'the band' : 'you'} just isn&rsquo;t there.</li>
+        <li>You can let them back in later from this ${forBand ? 'band’s billmates' : 'crowdmates'} page.</li>
+      </ul>
+      ${forBand ? html`<p class="notice">You are doing this <strong>as ${band.name}</strong>. It applies to the band, not to you as a fan.</p>` : ''}
+
+      <form method="post" action="${action}">
+        <input type="hidden" name="action" value="tafloc">
+        ${Object.entries(fields).map(([key, value]) => html`<input type="hidden" name="${key}" value="${value}">`)}
+        <p class="form__actions">
+          <button class="btn btn--danger btn--big" type="submit">TAFLOC ${name}</button>
+          <a class="btn" href="${cancel}">Never mind</a>
+        </p>
+      </form>`,
+  });
 }
 
 /* ========== crowdmates (fans) ========== */
 
 /** The add / accept / remove control on somebody's fan profile. */
-export function crowdmateControl(c, fan, relationship) {
+export function crowdmateControl(c, fan, relationship, { canTafloc = false } = {}) {
   const user = c.get('user');
   const url = `/fan/${fan.fanName}/crowdmates`;
   if (!user) {
@@ -98,7 +164,7 @@ export function crowdmateControl(c, fan, relationship) {
     case 'outgoing':
       return html`<p><span class="status status--pending">request sent</span> Waiting for ${fan.fanName} to accept. ${mateButton(url, 'remove', 'Cancel request')}</p>`;
     case 'incoming':
-      return html`<p><span class="status status--pending">wants in</span> ${fan.fanName} asked to be your crowdmate. ${mateButton(url, 'accept', 'Accept', { kind: 'ok' })} ${mateButton(url, 'remove', 'Decline', { kind: 'danger' })}</p>`;
+      return html`<p><span class="status status--pending">wants in</span> ${fan.fanName} asked to be your crowdmate. ${mateButton(url, 'accept', 'Accept', { kind: 'ok' })} ${mateButton(url, 'remove', 'Decline', { kind: 'danger' })}${canTafloc ? html` ${taflocLink(`/fan/${fan.fanName}/tafloc`)}` : ''}</p>`;
     default:
       return html`<p>${mateButton(url, 'request', 'Add as a crowdmate', { kind: 'primary' })} <span class="small muted">They have to accept before it counts.</span></p>`;
   }
@@ -108,7 +174,7 @@ export function crowdmateControl(c, fan, relationship) {
  * The signed-in fan's crowdmates: requests, the list, and what they have been up to.
  * `feed` items are { kind: 'clap' | 'comment', at, fanName, band, slug, entryTitle, value?, body?, id? }.
  */
-export function crowdmatesPage(c, { mates, incoming, outgoing, feed, bandNames, error }) {
+export function crowdmatesPage(c, { mates, incoming, outgoing, taflocd, taflocable, feed, bandNames, error }) {
   const user = c.get('user');
   const asRow = (fan) => ({ id: fan.fanName, name: fan.fanName, href: `/fan/${fan.fanName}` });
   const button = (fanName, action, label, kind) =>
@@ -124,9 +190,13 @@ export function crowdmatesPage(c, { mates, incoming, outgoing, feed, bandNames, 
       ${errorNotice(error)}
 
       ${manageLists(
-        { incoming: incoming.map(asRow), outgoing: outgoing.map(asRow), mates: mates.map(asRow) },
+        { incoming: incoming.map(asRow), outgoing: outgoing.map(asRow), mates: mates.map(asRow), taflocd: taflocd.map(asRow), taflocable },
         button,
-        { noun: 'crowdmates', empty: html`Nobody yet. Find a fan in the comments under a show, open their profile, and press <em>Add as a crowdmate</em>.` },
+        {
+          noun: 'crowdmates',
+          empty: html`Nobody yet. Find a fan in the comments under a show, open their profile, and press <em>Add as a crowdmate</em>.`,
+          taflocUrl: (fanName) => `/fan/${fanName}/tafloc`,
+        },
       )}
 
       <h2 class="subhead" id="feed">Where your crowdmates have been</h2>
@@ -206,7 +276,7 @@ export function billmateOfferBox(band, offers) {
 }
 
 /** Band admins: manage the band's billmates. */
-export function billmatesPage(c, { band, mates, incoming, outgoing, candidates, error }) {
+export function billmatesPage(c, { band, mates, incoming, outgoing, taflocd, taflocable, candidates, error }) {
   const asRow = (b) => ({ id: b.slug, name: b.name, href: `/${b.slug}/` });
   const url = `/${band.slug}/billmates`;
   const button = (slug, action, label, kind) => mateButton(url, action, label, { kind, fields: { other: slug } });
@@ -223,9 +293,13 @@ export function billmatesPage(c, { band, mates, incoming, outgoing, candidates, 
       ${errorNotice(error)}
 
       ${manageLists(
-        { incoming: incoming.map(asRow), outgoing: outgoing.map(asRow), mates: mates.map(asRow) },
+        { incoming: incoming.map(asRow), outgoing: outgoing.map(asRow), mates: mates.map(asRow), taflocd: taflocd.map(asRow), taflocable },
         button,
-        { noun: 'billmates', empty: 'No billmates yet. Ask a band you have played with.' },
+        {
+          noun: 'billmates',
+          empty: 'No billmates yet. Ask a band you have played with.',
+          taflocUrl: (slug) => `${url}/tafloc?other=${slug}`,
+        },
       )}
 
       <h2 class="subhead" id="add">Ask a band</h2>

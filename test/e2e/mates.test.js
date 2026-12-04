@@ -8,7 +8,7 @@ import * as bandsDb from '../../src/data/bands.js';
 import * as entriesDb from '../../src/data/entries.js';
 import { crowdmates, billmates } from '../../src/data/mates.js';
 import { auth } from '../../src/firebase.js';
-import { request, signIn, fanNameOf } from './helpers.js';
+import { request, signIn, fanNameOf, seenCookieOf } from './helpers.js';
 
 const run = Date.now().toString(36);
 const emails = {
@@ -17,9 +17,13 @@ const emails = {
   cy: `cy-${run}@example.test`,
   redAdmin: `red-${run}@example.test`,
   blueAdmin: `blue-${run}@example.test`,
+  dee: `dee-${run}@example.test`, // asks too many times
+  ed: `ed-${run}@example.test`, // has had enough
+  greenAdmin: `green-${run}@example.test`,
 };
 const red = `red${run}`;
 const blue = `blue${run}`;
+const green = `green${run}`;
 const cookies = {};
 const names = {};
 const uids = {};
@@ -41,6 +45,7 @@ before(async () => {
   }
   await makeBand(red, 'Red Band', emails.redAdmin);
   await makeBand(blue, 'Blue Band', emails.blueAdmin);
+  await makeBand(green, 'Green Band', emails.greenAdmin);
 });
 
 const mateAction = (who, target, action, extra = {}) =>
@@ -189,4 +194,123 @@ test('the public history says the band wrote it, not which admin', async () => {
   const html = await (await request('main', `/${blue}/${entry.slug}/history`)).text();
   assert.match(html, /Blue Band/);
   assert.doesNotMatch(html, new RegExp(names.blueAdmin));
+});
+
+/* ---------- TAFLOC ---------- */
+
+test('TAFLOC? is offered on a fan’s third request, after two declines, and shuts them out', async () => {
+  const edPage = async () => (await request('main', '/me/crowdmates', { cookie: cookies.ed })).text();
+
+  // A cancelled request doesn't count against anyone.
+  await mateAction('dee', 'ed', 'request');
+  await mateAction('dee', 'ed', 'remove');
+
+  // Two real declines. No TAFLOC? yet, and it can't be forced.
+  for (let i = 0; i < 2; i += 1) {
+    await mateAction('dee', 'ed', 'request');
+    assert.doesNotMatch(await edPage(), /TAFLOC\?/, `request ${i + 1}`);
+    assert.equal((await request('main', `/fan/${names.dee}/tafloc`, { cookie: cookies.ed })).status, 302, 'no confirm page yet');
+    assert.equal((await mateAction('ed', 'dee', 'tafloc')).headers.get('location'), '/me/crowdmates?oops=early');
+    await mateAction('ed', 'dee', 'remove');
+  }
+  assert.equal(await crowdmates.hasTaflocd(uids.ed, uids.dee), false);
+
+  // Third request: the button appears, spelled out on hover, and leads to a confirmation.
+  await mateAction('dee', 'ed', 'request');
+  const page = await edPage();
+  assert.match(page, new RegExp(`href="/fan/${names.dee}/tafloc"`));
+  assert.match(page, /data-tip="Turn Away For Lack Of Chill \/ Class \/ Composure \/ Common-decency"/);
+  assert.match(await (await request('main', `/fan/${names.dee}`, { cookie: cookies.ed })).text(), /TAFLOC\?/, 'also on their profile');
+  const confirm = await request('main', `/fan/${names.dee}/tafloc`, { cookie: cookies.ed });
+  assert.equal(confirm.status, 200);
+  assert.match(await confirm.text(), /Turn Away For Lack Of Chill \/ Class \/ Composure \/ Common-decency/);
+
+  // Ed leaves a comment somewhere public first, then TAFLOCs Dee.
+  const entry = await entriesDb.createEntry(red, { uid: uids.redAdmin }, {
+    showDate: '2007-07-07', title: `Chill Night ${run}`, venue: '', city: '', setlist: '', body: 'x',
+  }, { publish: true });
+  const entryPath = `/${red}/${entry.slug}`;
+  await request('main', `${entryPath}/comments`, { method: 'POST', cookie: cookies.ed, form: { body: 'ed was here' } });
+
+  assert.equal((await mateAction('ed', 'dee', 'tafloc')).headers.get('location'), '/me/crowdmates');
+  assert.equal(await crowdmates.hasTaflocd(uids.ed, uids.dee), true);
+  assert.equal(await crowdmates.relationship(uids.ed, uids.dee), 'none', 'the request is thrown out');
+
+  // Dee, signed in, can't see Ed at all, and can't ask again.
+  assert.equal((await request('main', `/fan/${names.ed}`, { cookie: cookies.dee })).status, 404);
+  assert.equal((await request('main', `/fan-id/${uids.ed}`, { cookie: cookies.dee })).status, 404);
+  assert.equal((await mateAction('dee', 'ed', 'request')).status, 404);
+  assert.equal(await crowdmates.relationship(uids.dee, uids.ed), 'none');
+  assert.doesNotMatch(await (await request('main', entryPath, { cookie: cookies.dee })).text(), /ed was here/, 'nor Ed’s comments');
+
+  // Signing out doesn't bring Ed back: the browser still remembers it was Dee.
+  const deeSignedOut = await seenCookieOf(cookies.dee);
+  assert.equal((await request('main', `/fan/${names.ed}`, { cookie: deeSignedOut })).status, 404);
+  assert.doesNotMatch(await (await request('main', entryPath, { cookie: deeSignedOut })).text(), /ed was here/);
+  assert.equal((await request('main', '/me', { cookie: deeSignedOut })).status, 302, 'that cookie signs nobody in');
+  // It can't be forged or edited…
+  const forged = deeSignedOut.replace(/=[^.]+/, `=${uids.ann}`);
+  assert.equal((await request('main', `/fan/${names.ed}`, { cookie: forged })).status, 200);
+  // …and everyone else, and any browser Dee has never signed in on, still sees Ed.
+  assert.equal((await request('main', `/fan/${names.ed}`, { cookie: cookies.ann })).status, 200);
+  assert.equal((await request('main', `/fan/${names.ed}`)).status, 200);
+  assert.match(await (await request('main', entryPath, { cookie: cookies.ann })).text(), /ed was here/);
+  // The band whose entry it is still sees every comment, so it can moderate.
+  assert.match(await (await request('main', entryPath, { cookie: cookies.redAdmin })).text(), /ed was here/);
+
+  // Ed sees Dee under TAFLOC'd and can let them back in, with a clean slate.
+  assert.match(await edPage(), /Let back in/);
+  await mateAction('ed', 'dee', 'untafloc');
+  assert.equal((await request('main', `/fan/${names.ed}`, { cookie: cookies.dee })).status, 200);
+  await mateAction('dee', 'ed', 'request');
+  assert.doesNotMatch(await edPage(), /TAFLOC\?/, 'declines were reset');
+});
+
+test('a band can TAFLOC a band; the turned-away band’s admins can no longer see its blog', async () => {
+  const redPage = async () => (await request('main', `/${red}/billmates`, { cookie: cookies.redAdmin })).text();
+  const entry = await entriesDb.createEntry(red, { uid: uids.redAdmin }, {
+    showDate: '2008-08-08', title: `Private Party ${run}`, venue: '', city: '', setlist: '', body: 'x',
+  }, { publish: true });
+  const taflocUrl = `/${red}/billmates/tafloc?other=${green}`;
+
+  for (let i = 0; i < 2; i += 1) {
+    await billAction('greenAdmin', green, red, 'request');
+    assert.doesNotMatch(await redPage(), /TAFLOC\?/);
+    await billAction('redAdmin', red, green, 'remove');
+  }
+  await billAction('greenAdmin', green, red, 'request');
+  assert.match(await redPage(), /TAFLOC\?/);
+
+  // Only Red's admins get the confirm page, and it says what it means.
+  assert.equal((await request('main', taflocUrl, { cookie: cookies.greenAdmin })).status, 403);
+  const confirm = await request('main', taflocUrl, { cookie: cookies.redAdmin });
+  assert.equal(confirm.status, 200);
+  assert.match(await confirm.text(), /Turn Away For Lack Of Chill/);
+
+  await billAction('redAdmin', red, green, 'tafloc');
+  assert.equal(await billmates.hasTaflocd(red, green), true);
+
+  // Green's admin: Red has vanished — blog, entry, history, feed — and can't be asked.
+  for (const path of [`/${red}/`, `/${red}/${entry.slug}`, `/${red}/${entry.slug}/history`, `/${red}/feed.xml`]) {
+    assert.equal((await request('main', path, { cookie: cookies.greenAdmin })).status, 404, path);
+  }
+  assert.equal((await billAction('greenAdmin', green, red, 'request')).headers.get('location'), `/${green}/billmates?oops=unknown`);
+  assert.doesNotMatch(await (await request('main', `/${green}/billmates`, { cookie: cookies.greenAdmin })).text(), new RegExp(`value="${red}"`), 'not in the list of bands to ask');
+  assert.equal((await request('main', `/${green}/`, { cookie: cookies.greenAdmin })).status, 200, 'their own blog is fine');
+  // Signed out on the same browser: still nothing.
+  const greenSignedOut = await seenCookieOf(cookies.greenAdmin);
+  assert.equal((await request('main', `/${red}/`, { cookie: greenSignedOut })).status, 404);
+  assert.equal((await request('main', `/${red}/${entry.slug}`, { cookie: greenSignedOut })).status, 404);
+
+  // Fans, other bands and signed-out visitors are unaffected; it's band-to-band only.
+  assert.equal((await request('main', `/${red}/`, { cookie: cookies.ann })).status, 200);
+  assert.equal((await request('main', `/${red}/`, { cookie: cookies.blueAdmin })).status, 200);
+  assert.equal((await request('main', `/${red}/`)).status, 200);
+  assert.equal(await crowdmates.hasTaflocd(uids.redAdmin, uids.greenAdmin), false, 'the admins’ fan identities are untouched');
+  assert.equal((await request('main', `/fan/${names.redAdmin}`, { cookie: cookies.greenAdmin })).status, 200);
+
+  // Red can undo it.
+  assert.match(await redPage(), /Let back in/);
+  await billAction('redAdmin', red, green, 'untafloc');
+  assert.equal(await billmates.hasTaflocd(red, green), false);
 });

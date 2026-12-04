@@ -25,7 +25,8 @@ entries on a scale of 1 to 11, and comment.
   each entry 1–11 claps and leave comments, and have a small public profile listing both.
 - **Crowdmates and billmates** are the two social lists: fans add fans, bands add bands.
   Either side asks, the other accepts. Fans get a private feed of where their crowdmates
-  clapped and commented; nothing else is promoted.
+  clapped and commented; nothing else is promoted. Someone who keeps asking after two
+  declines can be TAFLOC'd (turned away for lack of chill), which hides you from them.
 - **Best of** ranks entries by total claps and shows the top 1% (never fewer than 11).
 
 It is one small Node server with server-rendered pages. No build step, no client

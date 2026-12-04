@@ -112,13 +112,22 @@ async function main() {
     });
   }
 
-  // Crowdmates (fan ↔ fan): two accepted, one request waiting for fan@example.test.
+  // Crowdmates (fan ↔ fan): one accepted, one request waiting for fan@example.test…
   await crowdmates.request(fan.uid, moreFans[0].uid);
   await crowdmates.accept(moreFans[0].uid, fan.uid);
+  // …from someone who has already been declined twice, so "TAFLOC?" shows up.
+  for (let i = 0; i < 2; i += 1) {
+    await crowdmates.request(moreFans[1].uid, fan.uid);
+    await crowdmates.remove(fan.uid, moreFans[1].uid);
+  }
   await crowdmates.request(moreFans[1].uid, fan.uid);
-  // Billmates (band ↔ band): one accepted, one request waiting for The Monitor Wedges.
+  // Billmates (band ↔ band): one accepted, one third-time request waiting for The Monitor Wedges.
   await billmates.request('wedges', 'softlaunch');
   await billmates.accept('softlaunch', 'wedges');
+  for (let i = 0; i < 2; i += 1) {
+    await billmates.request('pls', 'wedges');
+    await billmates.remove('wedges', 'pls');
+  }
   await billmates.request('pls', 'wedges');
 
   console.log(`Seeded. Sign in as ${admin.email}, ${band.email} or ${fan.email} (password: ${DEV_PASSWORD}).`);

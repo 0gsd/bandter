@@ -899,6 +899,21 @@ del.diff__line::before { content: "\2212\00a0"; }
 }
 
 
+/* Tooltip: an element with class "tip" and a data-tip attribute spells it out
+   on hover or keyboard focus. Used by the TAFLOC? button. It opens to the left,
+   level with the button, so the scrolling table wrapper can't clip it. */
+.tip { position: relative; }
+.tip:hover::after, .tip:focus-visible::after {
+  content: attr(data-tip);
+  position: absolute; right: calc(100% + 8px); top: 50%; transform: translateY(-50%); z-index: 30;
+  width: max-content; max-width: min(260px, 70vw);
+  padding: 6px 9px;
+  background: var(--ink); color: var(--acid);
+  border: 1px solid var(--acid); box-shadow: 3px 3px 0 var(--hot);
+  font: 11px/1.4 Verdana, Geneva, sans-serif; letter-spacing: 0; text-transform: none; text-align: left; white-space: normal;
+  pointer-events: none;
+}
+
 /* 15. FOOTER ============================================================= */
 
 .footer {
