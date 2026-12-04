@@ -29,6 +29,16 @@ export async function commentsByUser(uid, limit = 100) {
   return snap.docs.map(withId);
 }
 
+/** Recent comments by any of these fans (the crowdmates feed). Firestore's "in" takes 30 ids at a time. */
+export async function commentsByUsers(uids, limit = 30) {
+  const chunks = [];
+  for (let i = 0; i < uids.length; i += 30) chunks.push(uids.slice(i, i + 30));
+  const snaps = await Promise.all(
+    chunks.map((chunk) => comments.where('uid', 'in', chunk).orderBy('createdAt', 'desc').limit(limit).get()),
+  );
+  return snaps.flatMap((snap) => snap.docs.map(withId));
+}
+
 /** How many comments a fan has left. */
 export async function commentCountByUser(uid) {
   return (await comments.where('uid', '==', uid).count().get()).data().count;

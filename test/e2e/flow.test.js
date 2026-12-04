@@ -7,40 +7,8 @@
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { handle } from '../../src/app.js';
-import { auth } from '../../src/firebase.js';
-import { safeNext, siteHost, siteUrl } from '../../src/config.js';
-
-const HOSTS = Object.fromEntries(['main', 'login', 'admin', 'bestof'].map((site) => [site, siteHost(site)]));
-
-/** Create (or reuse) a user in the Auth emulator and return its bandter session cookie. */
-async function signIn(email) {
-  const user = await auth.getUserByEmail(email).catch(() => auth.createUser({ email, emailVerified: true }));
-  const res = await fetch(
-    `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=demo`,
-    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: await auth.createCustomToken(user.uid), returnSecureToken: true }) },
-  );
-  const { idToken } = await res.json();
-  const session = await request('login', '/session', { method: 'POST', json: { idToken } });
-  assert.equal(session.status, 200);
-  return session.headers.get('set-cookie').split(';')[0];
-}
-
-/** Make a request to one of the four sites. `form` posts a form; `json` posts JSON. */
-function request(site, path, { method = 'GET', cookie, form, json, origin = `http://${HOSTS[site]}` } = {}) {
-  const headers = { host: HOSTS[site] };
-  if (cookie) headers.cookie = cookie;
-  if (method !== 'GET' && origin) headers.origin = origin;
-  let body;
-  if (form) {
-    body = new URLSearchParams(form).toString();
-    headers['content-type'] = 'application/x-www-form-urlencoded';
-  } else if (json) {
-    body = JSON.stringify(json);
-    headers['content-type'] = 'application/json';
-  }
-  return handle(new Request(`http://${HOSTS[site]}${path}`, { method, headers, body, redirect: 'manual' }));
-}
+import { safeNext, siteUrl } from '../../src/config.js';
+import { HOSTS, request, signIn } from './helpers.js';
 
 const run = Date.now().toString(36);
 const slug = `e2e${run}`;
@@ -177,6 +145,43 @@ test('the band writes: draft, publish, edit with history', async () => {
   const feed = await request('main', `/${slug}/feed.xml`);
   assert.match(feed.headers.get('content-type'), /atom/);
   assert.match(await feed.text(), /The Rust Room/);
+});
+
+test('entries get a short link: the show date by default, and the band can change it', async () => {
+  const form = { showDate: '2005-06-11', title: 'The Rust Room', venue: 'The Rust Room', city: 'Columbus, OH', setlist: 'Song One\nEncore:\nSong Two', body: 'We said **goodbye**.' };
+  const edit = (shortlink) => request('main', `${entryPath}/edit`, { method: 'POST', cookie: band, form: { ...form, shortlink, action: 'publish' } });
+  const hop = async (short) => {
+    const res = await request('main', `/${slug}/${short}`);
+    return res.status === 302 ? res.headers.get('location') : res.status;
+  };
+
+  assert.equal(await hop('6-11-05'), entryPath, 'default short link is the show date');
+  assert.match(await (await request('main', entryPath)).text(), new RegExp(`href="/${slug}/6-11-05"`), 'shown on the entry');
+
+  assert.equal((await edit('rust')).status, 302);
+  assert.equal(await hop('rust'), entryPath);
+  assert.equal(await hop('6-11-05'), 404, 'the old one is released');
+  assert.equal((await request('main', entryPath)).status, 200, 'the long address never changes');
+
+  for (const bad of ['new', 'drafts', '2005-06-11-sneaky', 'Not Okay!']) {
+    assert.equal((await edit(bad)).status, 400, bad);
+  }
+  assert.equal((await request('main', `/${slug}/new`, { cookie: band })).status, 200, 'blog pages are never shadowed');
+
+  // A second entry: same date, so the default is free again; it can't take "rust".
+  const second = { ...form, title: 'Late Set', action: 'publish' };
+  const clash = await request('main', `/${slug}/new`, { method: 'POST', cookie: band, form: { ...second, shortlink: 'rust' } });
+  assert.equal(clash.status, 400, 'short links are unique within a band');
+  const made = await request('main', `/${slug}/new`, { method: 'POST', cookie: band, form: second });
+  assert.equal(await hop('6-11-05'), made.headers.get('location'));
+
+  // Editing without touching the short link keeps it; history doesn't grow for a short-link change alone.
+  const { getEntry } = await import('../../src/data/entries.js');
+  assert.equal((await getEntry(slug, '2005-06-11-the-rust-room')).version, 2);
+
+  assert.equal((await edit('')).status, 302);
+  assert.equal(await hop('rust'), 404, 'clearing it removes the short link');
+  assert.equal((await edit('rust')).status, 302);
 });
 
 test('superfans clap 1–11 and comment; band members cannot clap for themselves', async () => {

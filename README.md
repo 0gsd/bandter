@@ -19,9 +19,13 @@ entries on a scale of 1 to 11, and comment.
 - **Entries** have a show date that the author always picks by hand (nothing is
   time-stamped), a title, optional venue and city, an optional setlist (one song per
   line) and banter written in Markdown. Save as a draft or publish. Editing a published
-  entry keeps every earlier version in a public history with diffs.
+  entry keeps every earlier version in a public history with diffs. Each entry also gets
+  an editable short link such as `bandter.org/kgw/12-4-26`.
 - **Superfans** are anyone signed in. They get a random fan name (changeable), can give
   each entry 1–11 claps and leave comments, and have a small public profile listing both.
+- **Crowdmates and billmates** are the two social lists: fans add fans, bands add bands.
+  Either side asks, the other accepts. Fans get a private feed of where their crowdmates
+  clapped and commented; nothing else is promoted.
 - **Best of** ranks entries by total claps and shows the top 1% (never fewer than 11).
 
 It is one small Node server with server-rendered pages. No build step, no client

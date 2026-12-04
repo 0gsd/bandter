@@ -6,7 +6,7 @@
  */
 export const RESERVED_SLUGS = new Set([
   'about', 'admin', 'api', 'archive', 'assets', 'auth', 'band', 'bands', 'bandter',
-  'bestof', 'best-of', 'blog', 'claps', 'comments', 'contact', 'css', 'dashboard',
+  'bestof', 'best-of', 'billmates', 'blog', 'claps', 'comments', 'contact', 'crowdmates', 'css', 'dashboard',
   'drafts', 'edit', 'fan', 'fans', 'faq', 'favicon', 'feed', 'help', 'home', 'img',
   'index', 'js', 'legal', 'login', 'logout', 'me', 'new', 'next', 'null', 'post', 'posts',
   'privacy', 'random', 'register', 'robots', 'rss', 'search', 'session', 'settings', 'signin',
@@ -50,6 +50,31 @@ export function entrySlug(showDate, title) {
 /** Entry slugs always look like a date, optionally followed by words. */
 export function isEntrySlug(s) {
   return /^\d{4}-\d{2}-\d{2}(-[a-z0-9-]+)?$/.test(s);
+}
+
+/** Words a short link can't be, because the band's own pages live there. */
+const RESERVED_SHORTLINKS = new Set([
+  'new', 'drafts', 'settings', 'billmates', 'feed', 'edit', 'history', 'clap', 'comments', 'delete',
+]);
+
+/**
+ * Check a per-entry short link ("12-4-26" → bandter.org/<band>/12-4-26).
+ * Returns an error message, or null if fine.
+ */
+export function shortlinkProblem(short) {
+  if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(short || '') || short.endsWith('-')) {
+    return 'Short links are 1–40 characters: lowercase letters, numbers and dashes.';
+  }
+  if (RESERVED_SHORTLINKS.has(short)) return `“${short}” is one of the blog’s own pages. Try another.`;
+  // Long entry addresses own everything that starts with a full date.
+  if (/^\d{4}-\d{2}-\d{2}/.test(short)) return 'Short links can’t start with a full date like 2026-12-04. Try 12-4-26.';
+  return null;
+}
+
+/** The short link an entry gets when the author doesn't pick one: "2026-12-04" → "12-4-26". */
+export function defaultShortlink(showDate) {
+  const [year, month, day] = showDate.split('-');
+  return `${Number(month)}-${Number(day)}-${year.slice(2)}`;
 }
 
 /** Fan names: 3–32 chars, lowercase letters, numbers, dash, underscore. */

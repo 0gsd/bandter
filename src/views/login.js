@@ -3,7 +3,7 @@
 // It has its own bare skeleton rather than the usual site chrome.
 
 import { config, siteUrl } from '../config.js';
-import { html, raw } from './common.js';
+import { html, raw, asset } from './common.js';
 
 /** JSON for a <script type="application/json"> block, safe against "</script>". */
 const jsonBlock = (data) => raw(JSON.stringify(data).replace(/</g, '\\u003c'));
@@ -62,7 +62,7 @@ export function loginPage(c, { next, bounce }) {
 <title>Sign in — bandter.org</title>
 <meta name="robots" content="noindex">
 ${user && bounce ? html`<meta http-equiv="refresh" content="2;url=${next}">` : ''}
-<link rel="stylesheet" href="/static/css/bandter.css">
+<link rel="stylesheet" href="${asset('css/bandter.css')}">
 <link rel="icon" type="image/svg+xml" href="/static/img/bandter-favicon.svg">
 <link rel="alternate icon" type="image/png" href="/static/img/bandter-favicon.png">
 </head>
@@ -83,11 +83,11 @@ ${user && bounce ? html`<meta http-equiv="refresh" content="2;url=${next}">` : '
   <p class="gateway__legal">login.bandter.org is the real sign-in page for bandter.org, even though it looks like this.<br>Not affiliated with any social network you are thinking of.</p>
 </main>
 
-<script src="/static/js/glitch.js" defer></script>
+<script src="${asset('js/glitch.js')}" defer></script>
 ${user
   ? ''
   : html`<script type="application/json" id="login-config">${jsonBlock(clientConfig)}</script>
-<script type="module" src="/static/js/login.js"></script>`}
+<script type="module" src="${asset('js/login.js')}"></script>`}
 </body>
 </html>`;
 }

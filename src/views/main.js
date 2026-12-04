@@ -6,8 +6,9 @@ import { longDate, shortDate, stamp, iso } from '../lib/dates.js';
 import { renderBanter, excerpt, parseSetlist } from '../lib/markdown.js';
 import { LIMITS } from '../lib/validate.js';
 import {
-  html, raw, layout, siteTabs, crumbs, box, avatar, odometer, plural, hueOf,
+  html, raw, layout, siteTabs, box, avatar, odometer, plural, hueOf, bandBanner, bandCrumbs,
 } from './common.js';
+import { mateGrid, crowdmateControl, billmatesBox, billmateOfferBox } from './mates.js';
 
 /* ========== shared pieces ========== */
 
@@ -15,23 +16,6 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const TWO_DAYS = 48 * 60 * 60 * 1000;
 const dash = html`<span class="muted">&mdash;</span>`;
 const host = (url) => { try { return new URL(url).host; } catch { return url; } };
-
-/** The banner at the top of a band's pages. */
-function bandBanner(band) {
-  return html`
-    <header class="banner banner--band">
-      <p class="banner__kicker"><a href="/${band.slug}/">bandter.org/${band.slug}/</a></p>
-      <p class="banner__title"><a href="/${band.slug}/" data-text="${band.name}">${band.name}</a></p>
-      <p class="banner__tagline">Setlists &amp; stage banter, written down before we forget.</p>
-    </header>`;
-}
-
-/** Breadcrumbs for a band page: bandter.org/ › slug/ › …rest */
-const bandCrumbs = (band, ...rest) =>
-  crumbs(
-    [{ label: 'bandter.org/', href: '/' }, { label: `${band.slug}/`, href: `/${band.slug}/` }, ...rest],
-    { band: true },
-  );
 
 /** The little tear-off calendar next to an entry. */
 function datechip(showDate) {
@@ -393,7 +377,7 @@ const STATUS_NOTE = { pending: 'a human is looking', approved: 'it’s live', re
 /** "s…@example.com" — enough to recognise your own address, no more. */
 const maskEmail = (email) => String(email).replace(/^(.)[^@]*/, '$1…');
 
-export function mePage(c, { bands, registrations, fanStats, justRegistered, fanNameError, fanNameTried }) {
+export function mePage(c, { bands, registrations, fanStats, mateCounts, justRegistered, fanNameError, fanNameTried }) {
   const user = c.get('user');
   const newest = registrations[0];
   return layout(c, {
@@ -419,6 +403,13 @@ export function mePage(c, { bands, registrations, fanStats, justRegistered, fanN
         </p>
       </form>
 
+      <h2 class="subhead">Your crowdmates</h2>
+      <p>
+        You have <strong>${plural(mateCounts.mates, 'crowdmate')}</strong>${mateCounts.incoming ? html` and <strong>${plural(mateCounts.incoming, 'request')}</strong> waiting for an answer` : ''}.
+        <a class="btn btn--small${mateCounts.incoming ? ' btn--primary' : ''}" href="/me/crowdmates">${mateCounts.incoming ? 'Answer requests' : 'Crowdmates & where they have been'}</a>
+      </p>
+      <p class="small muted">Crowdmates are fan to fan. Your bands keep a separate list, <em>billmates</em>, which you manage as the band.</p>
+
       <h2 class="subhead">Your bands</h2>
       ${bands.length
         ? html`<div class="tablewrap">
@@ -430,7 +421,7 @@ export function mePage(c, { bands, registrations, fanStats, justRegistered, fanN
                     <td><a href="/${b.slug}/"><strong>${b.name}</strong></a> <span class="status status--${b.status}">${b.status}</span></td>
                     <td><code>bandter.org/${b.slug}/</code></td>
                     <td class="num">${b.entryCount || 0}</td>
-                    <td class="nowrap"><a class="btn btn--small btn--primary" href="/${b.slug}/new">New entry</a> <a class="btn btn--small" href="/${b.slug}/drafts">Drafts</a> <a class="btn btn--small" href="/${b.slug}/settings">Settings</a></td>
+                    <td class="nowrap"><a class="btn btn--small btn--primary" href="/${b.slug}/new">New entry</a> <a class="btn btn--small" href="/${b.slug}/drafts">Drafts</a> <a class="btn btn--small" href="/${b.slug}/billmates">Billmates</a> <a class="btn btn--small" href="/${b.slug}/settings">Settings</a></td>
                   </tr>`,
                 )}
               </tbody>
@@ -478,7 +469,7 @@ export function mePage(c, { bands, registrations, fanStats, justRegistered, fanN
   });
 }
 
-export function fanPage(c, { fan, claps, comments, fanStats, bandNames }) {
+export function fanPage(c, { fan, claps, comments, fanStats, bandNames, mates, mateTotal, relationship, sharesAMate }) {
   const bandName = (slug) => bandNames.get(slug) || slug;
   return layout(c, {
     title: `${fan.fanName} — bandter.org`,
@@ -491,7 +482,20 @@ export function fanPage(c, { fan, claps, comments, fanStats, bandNames }) {
         <tr><th scope="row">Member since</th><td><time datetime="${iso(fan.createdAt)}">${stamp(fan.createdAt)}</time></td></tr>
         <tr><th scope="row">Claps given</th><td><strong>${fanStats.clapTotal}</strong> across ${plural(fanStats.clapCount, 'entry', 'entries')}</td></tr>
         <tr><th scope="row">Comments</th><td><strong>${fanStats.commentCount}</strong></td></tr>
+        <tr><th scope="row">Crowdmates</th><td><strong>${mateTotal}</strong></td></tr>
       </table>
+
+      ${relationship === 'mates'
+        ? extended(`${fan.fanName} is your crowdmate`)
+        : sharesAMate
+          ? extended(`${fan.fanName} is in your extended network`)
+          : ''}
+      ${crowdmateControl(c, fan, relationship)}
+
+      <h2 class="subhead" id="crowdmates">Crowdmates (${mateTotal})</h2>
+      ${mates.length
+        ? mateGrid(mates.map((m) => ({ href: `/fan/${m.fanName}`, name: m.fanName })), { wide: true })
+        : html`<p class="empty">No crowdmates yet. Standing alone at the back, arms folded.</p>`}
 
       <h2 class="subhead" id="claps">Claps (${fanStats.clapCount})</h2>
       ${claps.length
@@ -532,6 +536,7 @@ function adminBox(band, extraLinks = '') {
       ${extraLinks}
       <li><a href="/${band.slug}/new">New entry</a></li>
       <li><a href="/${band.slug}/drafts">Drafts</a></li>
+      <li><a href="/${band.slug}/billmates">Billmates</a></li>
       <li><a href="/${band.slug}/settings">Band settings</a></li>
     </ul>`,
     'admin',
@@ -551,7 +556,7 @@ function linksBox(band) {
   );
 }
 
-export function bandPage(c, { band, entries, years, page, year, hasMore, canEdit }) {
+export function bandPage(c, { band, entries, years, page, year, hasMore, canEdit, billmateBands, offers }) {
   const perPage = 10;
   const total = year ? years.find((y) => y.year === year)?.count || 0 : years.reduce((sum, y) => sum + y.count, 0);
   const pages = Math.max(page + (hasMore ? 1 : 0), Math.ceil(total / perPage), 1);
@@ -590,7 +595,9 @@ export function bandPage(c, { band, entries, years, page, year, hasMore, canEdit
     side: html`
       ${extended(`${band.name} is in your extended network`)}
       ${canEdit ? adminBox(band) : ''}
+      ${billmateOfferBox(band, offers)}
       ${detailsBox(band)}
+      ${billmatesBox(band, billmateBands, { canEdit })}
       ${box('Total claps', html`<p>${odometer(band.clapTotal || 0)}</p><p class="small muted">across ${plural(band.entryCount || 0, 'entry', 'entries')}.</p>`)}
       ${archiveBox(band, years, year)}
       ${linksBox(band)}`,
@@ -693,6 +700,9 @@ export function entryPage(c, { band, entry, comments, myClaps, canEdit, canClap,
               <div class="banter">${raw(renderBanter(entry.body))}</div>`
           : ''}
 
+        ${entry.shortlink
+          ? html`<p class="small muted">Short link: <a href="/${band.slug}/${entry.shortlink}">bandter.org/${band.slug}/${entry.shortlink}</a></p>`
+          : ''}
         <p class="entry__foot">posted by <a href="/${band.slug}/">${band.name}</a>${entry.publishedAt ? html` at <a href="${url}" rel="bookmark"><time datetime="${iso(entry.publishedAt)}">${stamp(entry.publishedAt)}</time></a>` : ''}${canEdit ? html` &middot; <a href="${url}/edit">edit</a>` : ''} ${stats({ ...entry, commentCount: comments.length }, '')}</p>
       </article>
 
@@ -773,6 +783,15 @@ export function editorPage(c, { band, entry, values, errors, saved }) {
         </div>
 
         ${field({ name: 'title', label: 'Title', value: values.title, error: errors.title, required: true, stack: true, attrs: { maxlength: LIMITS.title } })}
+
+        ${field({
+          name: 'shortlink', label: 'Short link', value: values.shortlink, error: errors.shortlink, stack: true,
+          hint: isNew
+            ? html`Optional. A short address that jumps to this entry. Leave it blank and it gets the show date (like <code>12-4-26</code>) if that is free.`
+            : html`Optional. Change or clear it whenever you like; the long address always keeps working.`,
+          attrs: { maxlength: 40, pattern: '[a-z0-9][a-z0-9\\-]{0,39}', autocapitalize: 'none', spellcheck: 'false' },
+          wrap: (control) => html`<div class="slugfield"><span class="slugfield__pre">bandter.org/${band.slug}/</span>${control}</div>`,
+        })}
 
         ${field({
           name: 'setlist', label: 'Setlist', type: 'textarea', value: values.setlist, error: errors.setlist, stack: true, controlClass: 'mono',
@@ -886,7 +905,7 @@ export function historyPage(c, { band, entry, versions, from, to, changes }) {
               (v) => html`<tr>
                 <td class="num">${v.n}${v.n === entry.version ? html` <span class="status status--approved">current</span>` : ''}</td>
                 <td class="nowrap"><time datetime="${iso(v.savedAt)}">${stamp(v.savedAt)}</time></td>
-                <td>${v.savedByName || band.name}</td>
+                <td>${band.name}</td>
                 <td>${v.n > 1 ? html`<a href="${url}/history?from=${v.n - 1}&amp;to=${v.n}">compare with ${v.n - 1}</a>` : html`<span class="muted">first published</span>`}</td>
               </tr>`,
             )}

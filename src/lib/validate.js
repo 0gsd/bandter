@@ -1,7 +1,7 @@
 // Cleaning and checking of form input. Each function returns
 // { values, errors } where errors maps a field name to a message.
 
-import { bandSlugProblem } from './slug.js';
+import { bandSlugProblem, shortlinkProblem } from './slug.js';
 import { isShowDate } from './dates.js';
 
 export const LIMITS = {
@@ -91,9 +91,13 @@ export function cleanEntry(form) {
     city: str(form.city, LIMITS.city),
     setlist: str(form.setlist, LIMITS.setlist),
     body: str(form.body, LIMITS.body),
+    // Optional short address for the entry. Blank means none; a form that
+    // doesn't send the field at all leaves whatever is there alone.
+    shortlink: form.shortlink === undefined ? undefined : str(form.shortlink, 60).toLowerCase(),
   };
   if (!isShowDate(values.showDate)) errors.showDate = 'Pick the date of the show.';
   if (!values.title) errors.title = 'Give the entry a title.';
+  if (values.shortlink && shortlinkProblem(values.shortlink)) errors.shortlink = shortlinkProblem(values.shortlink);
   return { values, errors };
 }
 

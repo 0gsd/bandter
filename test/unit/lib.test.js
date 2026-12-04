@@ -3,7 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { slugify, bandSlugProblem, entrySlug, isEntrySlug, fanNameProblem, randomFanName } from '../../src/lib/slug.js';
+import {
+  slugify, bandSlugProblem, entrySlug, isEntrySlug, fanNameProblem, randomFanName, shortlinkProblem, defaultShortlink,
+} from '../../src/lib/slug.js';
 import { isShowDate, longDate, shortDate } from '../../src/lib/dates.js';
 import { renderBanter, excerpt, parseSetlist } from '../../src/lib/markdown.js';
 import { cleanRegistration, cleanEntry, cleanComment, cleanClaps, hasErrors } from '../../src/lib/validate.js';
@@ -35,6 +37,17 @@ test('entry slugs start with the show date so they never look like band routes',
   assert.ok(isEntrySlug('2005-06-11'));
   assert.ok(!isEntrySlug('new'));
   assert.ok(!isEntrySlug('settings'));
+});
+
+test('short links: free-form, but never shaped like a long address or a blog page', () => {
+  assert.equal(defaultShortlink('2026-12-04'), '12-4-26');
+  assert.equal(defaultShortlink('2005-06-11'), '6-11-05');
+  for (const ok of ['12-4-26', 'rust-room', 'x', '2026', 'nye-2026']) assert.equal(shortlinkProblem(ok), null, ok);
+  for (const bad of ['', 'Has Caps', 'trailing-', '-leading', 'new', 'drafts', 'billmates', '2026-12-04', '2026-12-04-anything', 'a'.repeat(41)]) {
+    assert.ok(shortlinkProblem(bad), bad);
+  }
+  // Whatever passes can never be mistaken for a long entry address.
+  assert.ok(!isEntrySlug(defaultShortlink('2026-12-04')));
 });
 
 test('fan names', () => {

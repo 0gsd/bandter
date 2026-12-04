@@ -7,11 +7,32 @@
 // The markup follows the contract in design/README.md; the look lives
 // entirely in public/css/bandter.css.
 
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { html, raw } from 'hono/html';
 import { siteUrl } from '../config.js';
 import { loginUrl } from '../auth.js';
 
 export { html, raw };
+
+/**
+ * URL of a file in public/, with a fingerprint of its contents on the end so
+ * browsers pick up a new stylesheet or script as soon as it is deployed
+ * (static files are otherwise cached for an hour).
+ */
+const fingerprints = new Map();
+export function asset(path) {
+  if (!fingerprints.has(path)) {
+    let version = '0';
+    try {
+      version = createHash('sha1').update(readFileSync(`./public/${path}`)).digest('hex').slice(0, 10);
+    } catch {
+      // Missing file: link to it anyway and let the 404 speak for itself.
+    }
+    fingerprints.set(path, `/static/${path}?v=${version}`);
+  }
+  return fingerprints.get(path);
+}
 
 /** Address of the page being rendered, on its own site (for "come back here" links). */
 export function hereUrl(c) {
@@ -67,6 +88,23 @@ export function crumbs(items, { band = false } = {}) {
       </ul>
     </nav>`;
 }
+
+/** The banner at the top of a band's pages. */
+export function bandBanner(band) {
+  return html`
+    <header class="banner banner--band">
+      <p class="banner__kicker"><a href="/${band.slug}/">bandter.org/${band.slug}/</a></p>
+      <p class="banner__title"><a href="/${band.slug}/" data-text="${band.name}">${band.name}</a></p>
+      <p class="banner__tagline">Setlists &amp; stage banter, written down before we forget.</p>
+    </header>`;
+}
+
+/** Breadcrumbs for a band page: bandter.org/ › slug/ › …rest */
+export const bandCrumbs = (band, ...rest) =>
+  crumbs(
+    [{ label: 'bandter.org/', href: '/' }, { label: `${band.slug}/`, href: `/${band.slug}/` }, ...rest],
+    { band: true },
+  );
 
 /* ---------- page chrome ---------- */
 
@@ -170,7 +208,7 @@ export function layout(c, { title, main, side, banner, strip, pageClass = '', hu
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
-<link rel="stylesheet" href="/static/css/bandter.css">
+<link rel="stylesheet" href="${asset('css/bandter.css')}">
 <link rel="icon" type="image/svg+xml" href="/static/img/bandter-favicon.svg">
 <link rel="alternate icon" type="image/png" href="/static/img/bandter-favicon.png">
 ${head}
@@ -193,7 +231,7 @@ ${navstrip(c)}
   ${footer()}
 </div>
 
-<script src="/static/js/glitch.js" defer></script>
+<script src="${asset('js/glitch.js')}" defer></script>
 ${scripts}
 </body>
 </html>`;

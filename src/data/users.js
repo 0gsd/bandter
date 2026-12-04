@@ -43,6 +43,13 @@ export async function getUser(uid) {
   return snap.exists ? { uid, ...snap.data() } : null;
 }
 
+/** Several users at once, in the order asked for; unknown uids are skipped. */
+export async function getUsers(uids) {
+  if (!uids.length) return [];
+  const snaps = await db.getAll(...uids.map((uid) => users.doc(uid)));
+  return snaps.filter((snap) => snap.exists).map((snap) => ({ uid: snap.id, ...snap.data() }));
+}
+
 export async function getUserByFanName(fanName) {
   const snap = await fanNames.doc(fanName).get();
   return snap.exists ? getUser(snap.data().uid) : null;

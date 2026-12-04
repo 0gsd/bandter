@@ -12,6 +12,7 @@ import { ensureUser } from '../src/data/users.js';
 import * as bandsDb from '../src/data/bands.js';
 import * as entriesDb from '../src/data/entries.js';
 import { setClap } from '../src/data/claps.js';
+import { crowdmates, billmates } from '../src/data/mates.js';
 
 if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST) {
   console.error('Seeding only runs against the emulators. Start `npm run dev` first.');
@@ -110,6 +111,15 @@ async function main() {
       locality: 'Reno, NV', memberCount: 2, memberNames: ['Bea', 'Gus'], adminEmails: ['gus@example.test'],
     });
   }
+
+  // Crowdmates (fan ↔ fan): two accepted, one request waiting for fan@example.test.
+  await crowdmates.request(fan.uid, moreFans[0].uid);
+  await crowdmates.accept(moreFans[0].uid, fan.uid);
+  await crowdmates.request(moreFans[1].uid, fan.uid);
+  // Billmates (band ↔ band): one accepted, one request waiting for The Monitor Wedges.
+  await billmates.request('wedges', 'softlaunch');
+  await billmates.accept('softlaunch', 'wedges');
+  await billmates.request('pls', 'wedges');
 
   console.log(`Seeded. Sign in as ${admin.email}, ${band.email} or ${fan.email} (password: ${DEV_PASSWORD}).`);
 }

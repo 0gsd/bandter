@@ -26,20 +26,28 @@ sign-in. There is no build step and no client-side framework.
 /next                     hop to a random band ("next blog »")
 /register                 registration form (signed in)
 /me                       your fan name, your bands, your requests (signed in)
+/me/crowdmates            your crowdmates, requests, and where they've clapped and commented
 /fan/<fan-name>           public fan profile
 /<band>/                  a band's blog (?year=2005, ?page=2)
 /<band>/feed.xml          Atom feed
 /<band>/new               write an entry (band admins)
 /<band>/drafts            drafts (band admins)
 /<band>/settings          band details and admin e-mails (band admins)
+/<band>/billmates         the band's billmates and requests (band admins)
 /<band>/<entry>           one entry, its claps and comments
 /<band>/<entry>/edit      edit (band admins)
 /<band>/<entry>/history   every published version, with diffs
+/<band>/<short>           an entry's short link; redirects to its long address
 ```
 
 Band slugs start with a letter and entry slugs start with the show date
 (`2005-06-11-the-rust-room`), so the two can never collide with each other. Words the
 site needs for itself are reserved in `src/lib/slug.js`.
+
+Each entry may also have one **short link** (`bandter.org/kgw/12-4-26`). It defaults to
+the show date, the band can change or clear it at any time, and it only ever redirects
+to the long address, which never changes. A short link can't be shaped like a long
+address or like one of the blog's own pages (`new`, `drafts`, …).
 
 ## Sign-in and sessions
 
@@ -60,7 +68,17 @@ load Google's sign-in scripts).
   variable. They can use the admin site and can edit any band's blog.
 - *Band admins* are matched by verified e-mail against the band's `adminEmails` (the
   person who registered plus any extra addresses they listed).
-- *Superfans* are everyone else who is signed in.
+- *Superfans* are everyone who is signed in, band admins included.
+
+### Two identities: the fan and the band
+
+Someone who runs a band is still a fan with their own fan name. The two are kept apart:
+
+- Clapping, commenting and crowdmates happen **as the fan**.
+- Writing entries and managing billmates happen **as the band**. Publicly, the band wrote
+  the entry and the band asked to be billmates; which admin pressed the button is stored
+  only as a uid for the band's own audit trail and is never shown.
+- A fan's profile never says which bands they run.
 
 ## Data model (Firestore)
 
@@ -77,10 +95,26 @@ goes through `src/data/*` using the Admin SDK.
 | `entries/…/versions/{n}` | snapshot of the content fields | One per published change |
 | `claps/{entryId}_{uid}` | `value` (1–11) plus entry title/date for profiles | One per fan per entry |
 | `comments/{id}` | `entryId`, `uid`, `fanName`, `body` | Plain text |
+| `shortlinks/{band}.{short}` | `band`, `slug` | Keeps an entry's short link unique within its band |
+| `crowdmates/{uidA}_{uidB}` | `members`, `status`, `requestedBy` | Fan ↔ fan |
+| `billmates/{slugA}_{slugB}` | `members`, `status`, `requestedBy` | Band ↔ band |
 
 Counters on the entry (`clapTotal`, `clapCount`, `commentCount`) are updated in the same
 transaction as the clap or comment, so list pages never add anything up. The composite
 indexes the queries need are in `firestore.indexes.json`.
+
+### Crowdmates and billmates
+
+The two social lists share one implementation (`src/data/mates.js`) but live in separate
+collections and never mix. A pair has a single document, `pending` until the other side
+accepts. Either side can ask; asking someone who already asked you accepts. Declining,
+cancelling and removing all just delete the document.
+
+- **Crowdmates** are between fans. Accepted crowdmates show on both public profiles, and
+  each fan gets a private feed of what their crowdmates clapped for and commented on.
+  Nothing else is promoted anywhere.
+- **Billmates** are between bands and can only be managed by a band's admins, acting as
+  the band. Accepted billmates show in a box on both blogs.
 
 ### Version history
 
@@ -105,5 +139,6 @@ An entry's rank is its total claps. The best-of page shows the top
 - Image uploads (setlist photos, band avatars)
 - E-mail notifications when a registration is approved or rejected
 - Threaded comments, comment reporting
+- Blocking a fan or band from sending mate requests
 - Search
 - Per-band themes beyond the automatic accent colour

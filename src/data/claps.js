@@ -57,6 +57,16 @@ export async function clapsByUser(uid, limit = 100) {
   return snap.docs.map((d) => d.data());
 }
 
+/** Recent claps by any of these fans (the crowdmates feed). Firestore's "in" takes 30 ids at a time. */
+export async function clapsByUsers(uids, limit = 30) {
+  const chunks = [];
+  for (let i = 0; i < uids.length; i += 30) chunks.push(uids.slice(i, i + 30));
+  const snaps = await Promise.all(
+    chunks.map((chunk) => claps.where('uid', 'in', chunk).orderBy('updatedAt', 'desc').limit(limit).get()),
+  );
+  return snaps.flatMap((snap) => snap.docs.map((d) => d.data()));
+}
+
 /** How many entries a fan has clapped for, and how many claps in all. */
 export async function clapStats(uid) {
   const snap = await claps
