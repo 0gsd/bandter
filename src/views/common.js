@@ -126,6 +126,7 @@ function navstrip(c) {
         ${user
           ? html`
               <li>hi, <a href="${main(`/fan/${user.fanName}`)}">${user.fanName}</a></li>
+              <li><a href="${main('/me/feed')}">your feed</a></li>
               <li><a href="${main('/me')}">your stuff</a></li>
               ${user.isAdmin ? html`<li><a href="${siteUrl('admin', '/')}">admin</a></li>` : ''}
               <li>

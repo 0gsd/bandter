@@ -26,6 +26,7 @@ sign-in. There is no build step and no client-side framework.
 /next                     hop to a random band ("next blog »")
 /register                 registration form (signed in)
 /me                       your fan name, your bands, your requests (signed in)
+/me/feed                  newest entries from the bands you subscribe to
 /me/crowdmates            your crowdmates, requests, and where they've clapped and commented
 /fan/<fan-name>           public fan profile
 /<band>/                  a band's blog (?year=2005, ?page=2)
@@ -96,6 +97,7 @@ goes through `src/data/*` using the Admin SDK.
 | `claps/{entryId}_{uid}` | `value` (1–11) plus entry title/date for profiles | One per fan per entry |
 | `comments/{id}` | `entryId`, `uid`, `fanName`, `body` | Plain text |
 | `shortlinks/{band}.{short}` | `band`, `slug` | Keeps an entry's short link unique within its band |
+| `subscriptions/{uid}_{band}` | `uid`, `band` | A fan follows a band; feeds `/me/feed` |
 | `crowdmates/{uidA}_{uidB}` | `members`, `status`, `requestedBy` | Fan ↔ fan |
 | `billmates/{slugA}_{slugB}` | `members`, `status`, `requestedBy` | Band ↔ band |
 | `crowdmatesTurnaways/{by}_{other}`, `billmatesTurnaways/…` | `declines`, `tafloc` | One-directional: declines counted, and the block |
@@ -116,6 +118,12 @@ cancelling and removing all just delete the document.
   Nothing else is promoted anywhere.
 - **Billmates** are between bands and can only be managed by a band's admins, acting as
   the band. Accepted billmates show in a box on both blogs.
+
+### Subscriptions
+
+Separate from both lists above: a fan can **subscribe** to a band (one-way, instant, no
+approval) and reads those bands' new entries at `/me/feed`, an in-app feed reader. The
+band sees a subscriber count, never who. Stored as `subscriptions/{uid}_{band}`.
 
 #### TAFLOC (the block)
 

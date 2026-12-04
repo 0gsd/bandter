@@ -23,6 +23,7 @@ entries on a scale of 1 to 11, and comment.
   an editable short link such as `bandter.org/kgw/12-4-26`.
 - **Superfans** are anyone signed in. They get a random fan name (changeable), can give
   each entry 1–11 claps and leave comments, and have a small public profile listing both.
+- **Subscriptions** let a fan follow bands and read their new entries in one feed.
 - **Crowdmates and billmates** are the two social lists: fans add fans, bands add bands.
   Either side asks, the other accepts. Fans get a private feed of where their crowdmates
   clapped and commented; nothing else is promoted. Someone who keeps asking after two

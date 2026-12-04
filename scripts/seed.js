@@ -13,6 +13,7 @@ import * as bandsDb from '../src/data/bands.js';
 import * as entriesDb from '../src/data/entries.js';
 import { setClap } from '../src/data/claps.js';
 import { crowdmates, billmates } from '../src/data/mates.js';
+import { subscribe } from '../src/data/subscriptions.js';
 
 if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST) {
   console.error('Seeding only runs against the emulators. Start `npm run dev` first.');
@@ -129,6 +130,10 @@ async function main() {
     await billmates.remove('wedges', 'pls');
   }
   await billmates.request('pls', 'wedges');
+
+  // Subscriptions: fan@example.test follows two bands, so /me/feed has something in it.
+  await subscribe(fan.uid, 'wedges');
+  await subscribe(fan.uid, 'softlaunch');
 
   console.log(`Seeded. Sign in as ${admin.email}, ${band.email} or ${fan.email} (password: ${DEV_PASSWORD}).`);
 }

@@ -102,6 +102,21 @@ export async function recentEntries(limit = 12) {
   return (await onlyLiveBands(snap.docs.map((d) => d.data()))).slice(0, limit);
 }
 
+/** Newest published entries from any of these bands (a fan's feed). Firestore's "in" takes 30 at a time. */
+export async function entriesFromBands(slugs, limit = 30) {
+  const chunks = [];
+  for (let i = 0; i < slugs.length; i += 30) chunks.push(slugs.slice(i, i + 30));
+  const snaps = await Promise.all(
+    chunks.map((chunk) =>
+      entries.where('band', 'in', chunk).where('status', '==', 'published').orderBy('publishedAt', 'desc').limit(limit).get(),
+    ),
+  );
+  return snaps
+    .flatMap((snap) => snap.docs.map((d) => d.data()))
+    .sort((a, b) => (b.publishedAt?.toMillis() ?? 0) - (a.publishedAt?.toMillis() ?? 0))
+    .slice(0, limit);
+}
+
 /** The best-of list: the top 1% of published entries by total claps. */
 export async function bestOf() {
   const published = entries.where('status', '==', 'published');

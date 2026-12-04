@@ -176,7 +176,7 @@ function bandFields(values, errors) {
 
 /* ========== front page and directory ========== */
 
-export function homePage(c, { bands, recent, leaves, best, topBands, stats: totals }) {
+export function homePage(c, { bands, recent, leaves, best, topBands, stats: totals, yours }) {
   const user = c.get('user');
   const names = new Map(bands.map((b) => [b.slug, b.name]));
   const TREE_LIMIT = 24;
@@ -236,6 +236,19 @@ export function homePage(c, { bands, recent, leaves, best, topBands, stats: tota
       ${user
         ? extended(html`<a href="/fan/${user.fanName}">${user.fanName}</a> is in your extended network.<br>(That is you.)`)
         : extended(html`You are not signed in.<br><a href="${loginUrl(c)}">Sign in</a> to find out who is in your extended network.`)}
+
+      ${yours
+        ? box(
+            'From your bands',
+            yours.entries.length
+              ? html`<ul class="plainlist">
+                  ${yours.entries.map((e) => html`<li><span class="muted small">${names.get(e.band) || e.band} &middot; ${shortDate(e.showDate)}</span><br><a href="/${e.band}/${e.slug}">${e.title}</a></li>`)}
+                </ul>
+                <p><a href="/me/feed">Your whole feed &raquo;</a></p>`
+              : html`<p class="small muted">${yours.bands.length ? 'Your bands have not posted yet.' : 'Subscribe to a band and its new entries show up here.'}</p>
+                  <p><a href="${yours.bands.length ? '/me/feed' : '/bands'}">${yours.bands.length ? 'Your feed' : 'Find bands'} &raquo;</a></p>`,
+          )
+        : ''}
 
       ${topBands.length
         ? box(
@@ -377,7 +390,7 @@ const STATUS_NOTE = { pending: 'a human is looking', approved: 'it’s live', re
 /** "s…@example.com" — enough to recognise your own address, no more. */
 const maskEmail = (email) => String(email).replace(/^(.)[^@]*/, '$1…');
 
-export function mePage(c, { bands, registrations, fanStats, mateCounts, justRegistered, fanNameError, fanNameTried }) {
+export function mePage(c, { bands, registrations, fanStats, mateCounts, subscribedCount, justRegistered, fanNameError, fanNameTried }) {
   const user = c.get('user');
   const newest = registrations[0];
   return layout(c, {
@@ -402,6 +415,12 @@ export function mePage(c, { bands, registrations, fanStats, mateCounts, justRegi
           <a href="/fan/${user.fanName}">View your public profile</a>
         </p>
       </form>
+
+      <h2 class="subhead">Your feed</h2>
+      <p>
+        You subscribe to <strong>${plural(subscribedCount, 'band')}</strong>.
+        <a class="btn btn--small" href="/me/feed">${subscribedCount ? 'Read your feed' : 'How subscribing works'}</a>
+      </p>
 
       <h2 class="subhead">Your crowdmates</h2>
       <p>
@@ -556,7 +575,70 @@ function linksBox(band) {
   );
 }
 
-export function bandPage(c, { band, entries, years, page, year, hasMore, canEdit, billmateBands, offers }) {
+/** Sidebar box: follow this band, so its entries show up in your feed. */
+function subscribeBox(c, band, subscribed) {
+  const user = c.get('user');
+  const count = band.subscriberCount || 0;
+  const button = (action, label, kind) => html`
+    <form method="post" action="/${band.slug}/subscribe">
+      <input type="hidden" name="action" value="${action}">
+      <p><button class="btn${kind ? ` btn--${kind}` : ''}" type="submit">${label}</button></p>
+    </form>`;
+  return box(
+    subscribed ? 'Subscribed' : 'Subscribe',
+    html`
+      ${!user
+        ? html`<p><a class="btn btn--primary" href="${loginUrl(c)}">Sign in to subscribe</a></p>`
+        : subscribed
+          ? html`<p class="small">New entries from ${band.name} show up in <a href="/me/feed">your feed</a>.</p>${button('unsubscribe', 'Unsubscribe', '')}`
+          : html`${button('subscribe', `Subscribe to ${band.name}`, 'primary')}<p class="small muted">New entries show up in <a href="/me/feed">your feed</a>.</p>`}
+      <p class="small muted">${plural(count, 'subscriber')} &middot; <a href="/${band.slug}/feed.xml">Atom feed</a></p>`,
+    'cta',
+  );
+}
+
+/** The signed-in fan's feed: newest entries from the bands they subscribe to. */
+export function feedPage(c, { bands, entries }) {
+  const names = new Map(bands.map((b) => [b.slug, b.name]));
+  return layout(c, {
+    title: 'Your feed — bandter.org',
+    pageClass: 'page-feed',
+    strip: siteTabs(),
+    main: html`
+      <h1 class="pagehead">Your feed <small>&mdash; new entries from the bands you subscribe to</small></h1>
+      ${entries.length
+        ? entryList(entries, { bandNames: names })
+        : bands.length
+          ? html`<p class="empty">Your bands have not posted anything yet. They are probably still at soundcheck.</p>`
+          : html`<p class="empty">You are not subscribed to any bands yet. Open a band&rsquo;s blog and press <em>Subscribe</em>. <a href="/bands">Browse the bands</a> or try <a href="/next">a random one</a>.</p>`}`,
+    side: html`
+      ${box(
+        `Your bands (${bands.length})`,
+        bands.length
+          ? html`<ul class="plainlist">
+              ${bands.map(
+                (b) => html`<li>
+                  <a href="/${b.slug}/"><strong>${b.name}</strong></a>
+                  <form class="inline-form" method="post" action="/${b.slug}/subscribe">
+                    <input type="hidden" name="action" value="unsubscribe">
+                    <input type="hidden" name="back" value="/me/feed">
+                    <button class="linkbtn linkbtn--danger" type="submit">unsubscribe</button>
+                  </form>
+                </li>`,
+              )}
+            </ul>`
+          : html`<p class="small muted">None yet.</p>`,
+      )}
+      ${box(
+        'How subscribing works',
+        html`<p>Subscribe to a band from its blog. Whenever it posts an entry, even ahead of a show, it turns up here.</p>
+          <p class="small muted">It is one-way and private: the band sees a subscriber count, not who.</p>
+          <p><a href="/bands">All bands</a> &middot; <a href="/next">Random band</a></p>`,
+      )}`,
+  });
+}
+
+export function bandPage(c, { band, entries, years, page, year, hasMore, canEdit, billmateBands, offers, subscribed }) {
   const perPage = 10;
   const total = year ? years.find((y) => y.year === year)?.count || 0 : years.reduce((sum, y) => sum + y.count, 0);
   const pages = Math.max(page + (hasMore ? 1 : 0), Math.ceil(total / perPage), 1);
@@ -594,6 +676,7 @@ export function bandPage(c, { band, entries, years, page, year, hasMore, canEdit
         : ''}`,
     side: html`
       ${extended(`${band.name} is in your extended network`)}
+      ${subscribeBox(c, band, subscribed)}
       ${canEdit ? adminBox(band) : ''}
       ${billmateOfferBox(band, offers)}
       ${detailsBox(band)}

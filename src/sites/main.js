@@ -7,6 +7,7 @@ import * as entriesDb from '../data/entries.js';
 import * as clapsDb from '../data/claps.js';
 import * as commentsDb from '../data/comments.js';
 import * as usersDb from '../data/users.js';
+import * as subsDb from '../data/subscriptions.js';
 import { crowdmates, billmates, applyMateAction, DECLINES_BEFORE_TAFLOC } from '../data/mates.js';
 import { cached } from '../lib/cache.js';
 import { defaultShortlink } from '../lib/slug.js';
@@ -53,7 +54,9 @@ export default function mainRoutes(app) {
         },
       };
     });
-    return c.html(views.homePage(c, data));
+    const user = c.get('user');
+    const yours = user ? await feedFor(c, 5) : null;
+    return c.html(views.homePage(c, { ...data, yours }));
   });
 
   // "Next blog »" — hop to a random band, like the old blog navbars did.
@@ -95,14 +98,15 @@ export default function mainRoutes(app) {
   };
 
   const mePage = async (c, user, extra = {}, status = 200) => {
-    const [bands, registrations, fanStats, mates] = await Promise.all([
+    const [bands, registrations, fanStats, mates, subscribed] = await Promise.all([
       bandsDb.bandsForUser(user),
       bandsDb.registrationsForUser(user.uid),
       fanStatsFor(user.uid),
       crowdmates.list(user.uid),
+      subsDb.subscribedBands(user.uid),
     ]);
     const mateCounts = { mates: mates.mates.length, incoming: mates.incoming.length };
-    return c.html(views.mePage(c, { bands, registrations, fanStats, mateCounts, justRegistered: c.req.query('registered') === '1', ...extra }), status);
+    return c.html(views.mePage(c, { bands, registrations, fanStats, mateCounts, subscribedCount: subscribed.length, justRegistered: c.req.query('registered') === '1', ...extra }), status);
   };
 
   app.get('/me', (c) => {
@@ -117,6 +121,32 @@ export default function mainRoutes(app) {
     const problem = await usersDb.renameFan(user.uid, fanName);
     if (problem) return mePage(c, user, { fanNameError: problem, fanNameTried: fanName }, 400);
     return c.redirect('/me');
+  });
+
+  /* ---------- subscriptions: a fan follows bands and reads them in one feed ---------- */
+
+  /**
+   * The signed-in fan's subscribed bands and their newest entries.
+   * Leaves out suspended bands, and bands that have TAFLOC'd a band this fan runs.
+   */
+  async function feedFor(c, limit) {
+    const user = c.get('user');
+    const [slugs, approved, mine] = await Promise.all([
+      subsDb.subscribedBands(user.uid),
+      bandsDb.listApprovedBands(),
+      bandSlugsOf(user.uid, user),
+    ]);
+    const hidden = new Set((await Promise.all(mine.map((slug) => billmates.blockersOf(slug)))).flat());
+    const bySlug = new Map(approved.map((b) => [b.slug, b]));
+    const bands = slugs.map((slug) => bySlug.get(slug)).filter((b) => b && !hidden.has(b.slug));
+    const entries = bands.length ? await entriesDb.entriesFromBands(bands.map((b) => b.slug), limit) : [];
+    return { bands, entries };
+  }
+
+  app.get('/me/feed', async (c) => {
+    const user = requireUser(c);
+    if (user instanceof Response) return user;
+    return c.html(views.feedPage(c, await feedFor(c, 40)));
   });
 
   /* ---------- fan profiles ---------- */
@@ -327,12 +357,13 @@ export default function mainRoutes(app) {
     const page = Math.max(1, Math.min(500, Number.parseInt(c.req.query('page') || '1', 10) || 1));
     const year = /^\d{4}$/.test(c.req.query('year') || '') ? c.req.query('year') : null;
     const user = c.get('user');
-    const [{ entries, hasMore }, years, mates, approved, myBands] = await Promise.all([
+    const [{ entries, hasMore }, years, mates, approved, myBands, subscribed] = await Promise.all([
       entriesDb.listPublished(band.slug, { page, year }),
       entriesDb.archiveYears(band.slug),
       billmates.list(band.slug),
       bandsDb.listApprovedBands(),
       user ? bandsDb.bandsForUser(user) : [],
+      user ? subsDb.isSubscribed(user.uid, band.slug) : false,
     ]);
     const bySlug = new Map(approved.map((b) => [b.slug, b]));
     const billmateBands = mates.mates.map((slug) => bySlug.get(slug)).filter(Boolean);
@@ -343,7 +374,7 @@ export default function mainRoutes(app) {
         .filter((mine) => mine.slug !== band.slug && mine.status === 'approved')
         .map(async (mine) => ({ myBand: mine, relationship: await billmates.relationship(mine.slug, band.slug) })),
     );
-    return c.html(views.bandPage(c, { band, entries, years, page, year, hasMore, canEdit, billmateBands, offers }));
+    return c.html(views.bandPage(c, { band, entries, years, page, year, hasMore, canEdit, billmateBands, offers, subscribed }));
   });
 
   app.get(`/${BAND}/feed.xml`, async (c) => {
@@ -351,6 +382,19 @@ export default function mainRoutes(app) {
     if (loaded instanceof Response) return loaded;
     const { entries } = await entriesDb.listPublished(loaded.band.slug, {});
     return c.body(bandFeed(loaded.band, entries), 200, { 'Content-Type': 'application/atom+xml; charset=utf-8' });
+  });
+
+  // Subscribe to (or unsubscribe from) a band, as the signed-in fan.
+  app.post(`/${BAND}/subscribe`, async (c) => {
+    const loaded = await loadBand(c);
+    if (loaded instanceof Response) return loaded;
+    const user = requireUser(c);
+    if (user instanceof Response) return user;
+    const { band } = loaded;
+    const form = await c.req.parseBody();
+    if (form.action === 'unsubscribe') await subsDb.unsubscribe(user.uid, band.slug);
+    else await subsDb.subscribe(user.uid, band.slug);
+    return c.redirect(form.back === '/me/feed' ? '/me/feed' : `/${band.slug}/`);
   });
 
   /* ---------- billmates: band ↔ band, managed by band admins ---------- */

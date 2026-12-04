@@ -54,7 +54,7 @@ export function isEntrySlug(s) {
 
 /** Words a short link can't be, because the band's own pages live there. */
 const RESERVED_SHORTLINKS = new Set([
-  'new', 'drafts', 'settings', 'billmates', 'feed', 'edit', 'history', 'clap', 'comments', 'delete',
+  'new', 'drafts', 'settings', 'billmates', 'subscribe', 'feed', 'edit', 'history', 'clap', 'comments', 'delete',
 ]);
 
 /**
