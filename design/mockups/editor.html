@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New entry — Kleenex Girl Wonder — bandter</title>
+<link rel="stylesheet" href="../../public/css/bandter.css">
+<link rel="icon" type="image/svg+xml" href="../../public/img/bandter-favicon.svg">
+<link rel="alternate icon" type="image/png" href="../../public/img/bandter-favicon.png">
+</head>
+<body class="site-main page-editor">
+<a class="skip-link" href="#content">Skip to content</a>
+
+<div class="navstrip">
+  <a class="navstrip__logo" href="home.html"><img src="../../public/img/bandter-logo.svg" alt="bandter" width="128" height="32"></a>
+  <ul class="navstrip__links">
+    <li><a href="bands.html">all bands</a></li>
+    <li><a href="bestof.html">best of</a></li>
+    <li><a href="band.html" title="A random band">next blog &raquo;</a></li>
+  </ul>
+  <ul class="navstrip__user">
+    <li>hi, <a href="fan.html">dana_from_row_3</a></li>
+    <li><a href="me.html">your stuff</a></li>
+    <li><form class="inline-form" method="post" action="/logout"><button class="linkbtn" type="submit">sign out</button></form></li>
+  </ul>
+</div>
+
+<div class="wrap" style="--band-hue: 33">
+  <header class="banner banner--band">
+    <p class="banner__kicker"><a href="band.html">bandter.org/kgw/</a></p>
+    <p class="banner__title"><a href="band.html" data-text="Kleenex Girl Wonder">Kleenex Girl Wonder</a></p>
+    <p class="banner__tagline">Setlists &amp; stage banter, written down before we forget.</p>
+  </header>
+
+  <nav class="strip strip--band crumbs" aria-label="You are here">
+    <ul>
+      <li><a href="home.html">bandter.org/</a></li>
+      <li><a href="band.html">kgw/</a></li>
+      <li><span aria-current="page">new entry</span></li>
+    </ul>
+  </nav>
+
+  <div class="cols cols--full">
+    <main id="content" class="col-main">
+<h1 class="pagehead">New entry <small>&mdash; one show, one entry</small></h1>
+
+      <!-- Editing an existing entry uses the same form: the heading reads "Edit entry",
+           fields are pre-filled, and the action row is the second variant below. -->
+      <form class="form form--wide editor" method="post" action="/kgw/new" data-md-editor>
+        <div class="editor__row">
+          <div class="field field--stack field--required">
+            <label class="field__label" for="show_date">Show date</label>
+            <input type="date" id="show_date" name="show_date" required>
+            <p class="field__hint">The night you played, not today. Always pick it yourself.</p>
+          </div>
+          <div class="field field--stack">
+            <label class="field__label" for="venue">Venue</label>
+            <input type="text" id="venue" name="venue" value="The Sump Room" maxlength="120">
+          </div>
+          <div class="field field--stack">
+            <label class="field__label" for="city">City</label>
+            <input type="text" id="city" name="city" value="Brooklyn, NY" maxlength="120">
+          </div>
+        </div>
+
+        <div class="field field--stack field--required">
+          <label class="field__label" for="title">Title</label>
+          <input type="text" id="title" name="title" value="We played the bridge twice and nobody stopped us" maxlength="200" required>
+        </div>
+
+        <div class="field field--stack">
+          <label class="field__label" for="setlist">Setlist</label>
+          <textarea class="mono" id="setlist" name="setlist" rows="8" aria-describedby="setlist-hint">Opening Remarks
+Tall Glass of Nothing
+The Understudy's Understudy
+Parallel Parking in the Rain
+---
+The Bridge (Again)</textarea>
+          <p class="field__hint" id="setlist-hint">One song per line, in the order you played them. A line of just <code>---</code> makes an encore break.</p>
+        </div>
+
+        <label class="editor__label" for="banter">Banter <span class="muted small">(Markdown: everything that got said into a microphone)</span></label>
+        <div class="editor__panes">
+          <div class="editor__pane">
+            <div class="toolbar" role="toolbar" aria-label="Formatting" aria-controls="banter">
+              <button type="button" data-md="bold" title="Bold"><b>B</b></button>
+              <button type="button" data-md="italic" title="Italic"><i>I</i></button>
+              <button type="button" data-md="link" title="Link"><u>link</u></button>
+              <span class="toolbar__sep" aria-hidden="true"></span>
+              <button type="button" data-md="quote" title="Quote (something said into a mic)">&ldquo;&rdquo;</button>
+              <button type="button" data-md="ul" title="Bulleted list">&bull; list</button>
+              <button type="button" data-md="ol" title="Numbered list">1. list</button>
+              <button type="button" data-md="heading" title="Heading">H</button>
+              <span class="toolbar__help">Markdown: <code>**bold**</code> <code>*italic*</code> <code>&gt; quote</code></span>
+            </div>
+            <textarea class="mono" id="banter" name="banter" rows="16" data-md-input>Doors were at eight, we went on at 10:40, and the first thing said into a microphone all night was:
+
+> "Hi. We're going to play some songs now. Statistically you will like *one* of them."
+
+That turned out to be optimistic for about four minutes and then **pretty accurate**.
+
+### Things said between songs, in order
+
+- After song 3: "That one's new. You can tell because we were all looking at each other."
+- Before the encore: "We're going to pretend to leave now. Please act surprised."
+
+The whole thing is up on [the Bandcamp page](https://example.bandcamp.com/).</textarea>
+          </div>
+          <div class="editor__pane">
+            <p class="preview__label">Live preview</p>
+            <div class="preview banter" data-md-preview aria-live="polite">
+              <p class="preview__empty">The preview needs JavaScript. Without it, <em>Save draft</em> and open the draft to see how your banter renders.</p>
+            </div>
+          </div>
+        </div>
+
+        <p class="mock-note">actions: new entry or draft</p>
+        <p class="form__actions">
+          <button class="btn" type="submit" name="action" value="draft">Save draft</button>
+          <button class="btn btn--primary" type="submit" name="action" value="publish">Publish</button>
+          <a href="drafts.html">Cancel</a>
+        </p>
+
+        <p class="mock-note">actions: already published</p>
+        <p class="form__actions">
+          <button class="btn btn--primary" type="submit" name="action" value="update">Update</button>
+          <a href="post.html">Cancel</a>
+          <span class="small muted">Updating keeps the old version in the <a href="history.html">history</a>.</span>
+        </p>
+      </form>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <p class="linkfarm"><b>Related searches:</b>
+      <a href="bands.html">Free Setlists</a>
+      <a href="bestof.html">Top Rated Banter</a>
+      <a href="register.html">Register Band Online</a>
+      <a href="band.html">Random Blog</a>
+      <a href="login.html">Sign In Free</a>
+    </p>
+    <p class="badges">
+      <img src="../../public/img/88x31/bandter-now.png" width="88" height="31" alt="bandter now!">
+      <img src="../../public/img/88x31/clap-enabled.png" width="88" height="31" alt="Clap enabled">
+      <img src="../../public/img/88x31/best-viewed-at-11.png" width="88" height="31" alt="Best viewed at eleven">
+      <img src="../../public/img/88x31/valid-banter.png" width="88" height="31" alt="Valid banter 1.0">
+      <img src="../../public/img/88x31/made-with-setlists.png" width="88" height="31" alt="Made with setlists">
+      <img src="../../public/img/88x31/tree-of-blogs.png" width="88" height="31" alt="Tree of blogs">
+    </p>
+    <p class="footer__legal">bandter.org &mdash; a tree of blogs. Not affiliated with any social network you are thinking of. Entries belong to the bands who wrote them.</p>
+  </footer>
+</div>
+
+<script src="../../public/js/glitch.js" defer></script>
+</body>
+</html>

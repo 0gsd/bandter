@@ -13,7 +13,9 @@ import {
 
 const config = JSON.parse(document.getElementById('login-config').textContent);
 const button = document.querySelector('[data-google-signin]');
+const title = document.querySelector('[data-login-title]');
 const status = document.querySelector('[data-login-status]');
+const error = document.querySelector('[data-login-error]');
 
 const auth = getAuth(initializeApp(config.firebase));
 if (config.emulator) connectAuthEmulator(auth, config.emulator, { disableWarnings: true });
@@ -35,12 +37,17 @@ async function finish(credential) {
 
 async function attempt(signIn) {
   button.disabled = true;
+  error.hidden = true;
+  title.textContent = 'You are being redirected…';
   status.textContent = 'Waiting for Google…';
   try {
     await finish(await signIn());
   } catch (err) {
-    const cancelled = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(err?.code);
-    status.textContent = cancelled ? '' : 'Sign-in didn’t take. Try again.';
+    console.warn('sign-in failed:', err?.code || err);
+    title.textContent = 'You are not being redirected.';
+    status.textContent = 'You only need to sign in to clap, comment or write.';
+    error.hidden = false;
+    button.textContent = 'Try again';
     button.disabled = false;
   }
 }

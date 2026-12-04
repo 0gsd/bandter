@@ -1,0 +1,74 @@
+<!--
+title: Band settings — Kleenex Girl Wonder — bandter
+site: main
+page: band-settings
+user: bandadmin
+banner: band
+crumb: settings
+cols: full
+-->
+      <h1 class="pagehead">Band settings</h1>
+
+      <p class="notice notice--ok">Saved.</p>
+
+      <form class="form" method="post" action="/kgw/settings">
+        <div class="field field--required">
+          <label class="field__label" for="name">Band name</label>
+          <input type="text" id="name" name="name" maxlength="120" required value="Kleenex Girl Wonder">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="slug">Slug</label>
+          <div class="slugfield">
+            <span class="slugfield__pre">bandter.org/</span>
+            <input type="text" id="slug" name="slug" value="kgw" readonly aria-describedby="slug-hint">
+            <span class="slugfield__post">/</span>
+          </div>
+          <p class="field__hint" id="slug-hint">Your address cannot be changed. Links to it are all over the tree.</p>
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="bandcamp_url">Bandcamp URL</label>
+          <input type="url" id="bandcamp_url" name="bandcamp_url" value="https://example.bandcamp.com/">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="website_url">Website URL</label>
+          <input type="url" id="website_url" name="website_url" value="https://example.com/">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="formed">Formation date</label>
+          <input type="date" id="formed" name="formed" value="1994-06-01">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="locality">Current locality</label>
+          <input type="text" id="locality" name="locality" maxlength="120" value="New York, NY">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="member_count">Number of members</label>
+          <input type="number" id="member_count" name="member_count" min="1" max="99" value="4">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="member_names">Member names</label>
+          <textarea id="member_names" name="member_names" rows="4">Sample Singer
+Sample Guitarist
+Sample Bassist
+Sample Drummer</textarea>
+          <p class="field__hint">One per line.</p>
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="admin_emails">Additional band-admin e-mail addresses</label>
+          <textarea id="admin_emails" name="admin_emails" rows="3">sample.drummer@example.com</textarea>
+          <p class="field__hint">One per line. Removing an address removes that person&rsquo;s access.</p>
+        </div>
+
+        <p class="form__actions">
+          <button class="btn btn--primary" type="submit">Save settings</button>
+          <a href="band.html">Cancel</a>
+        </p>
+      </form>

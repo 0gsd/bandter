@@ -5,7 +5,7 @@
 // The entry keeps running totals (clapTotal, clapCount), and so does the band
 // (clapTotal), so listings and the best-of page never have to add anything up.
 
-import { FieldValue } from 'firebase-admin/firestore';
+import { AggregateField, FieldValue } from 'firebase-admin/firestore';
 import { db } from '../firebase.js';
 import { entryId } from './entries.js';
 
@@ -55,4 +55,13 @@ export async function setClap(entry, user, value) {
 export async function clapsByUser(uid, limit = 100) {
   const snap = await claps.where('uid', '==', uid).orderBy('updatedAt', 'desc').limit(limit).get();
   return snap.docs.map((d) => d.data());
+}
+
+/** How many entries a fan has clapped for, and how many claps in all. */
+export async function clapStats(uid) {
+  const snap = await claps
+    .where('uid', '==', uid)
+    .aggregate({ count: AggregateField.count(), total: AggregateField.sum('value') })
+    .get();
+  return { clapCount: snap.data().count, clapTotal: snap.data().total || 0 };
 }

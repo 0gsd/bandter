@@ -118,10 +118,10 @@ test('only the admin gets into the admin site, and can approve', async () => {
   const { listRegistrations } = await import('../../src/data/bands.js');
   const regId = (await listRegistrations('pending')).find((r) => r.slug === slug).id;
 
-  const denied = await request('admin', `/registrations/${regId}/approve`, { method: 'POST', cookie: band, form: {} });
+  const denied = await request('admin', `/registrations/${regId}`, { method: 'POST', cookie: band, form: { decision: 'approve' } });
   assert.equal(denied.status, 403);
 
-  const ok = await request('admin', `/registrations/${regId}/approve`, { method: 'POST', cookie: admin, form: { note: 'welcome' } });
+  const ok = await request('admin', `/registrations/${regId}`, { method: 'POST', cookie: admin, form: { decision: 'approve', note: 'welcome' } });
   assert.equal(ok.status, 302);
 
   assert.equal((await request('main', `/${slug}`)).status, 301);
@@ -164,7 +164,7 @@ test('the band writes: draft, publish, edit with history', async () => {
   const historyHtml = await history.text();
   assert.match(historyHtml, /<del[^>]*>[^<]*hello/);
   assert.match(historyHtml, /<ins[^>]*>[^<]*goodbye/);
-  assert.equal((await request('main', `${entryPath}/history?v=1`)).status, 200);
+  assert.equal((await request('main', `${entryPath}/history?from=1&to=2`)).status, 200);
 
   const feed = await request('main', `/${slug}/feed.xml`);
   assert.match(feed.headers.get('content-type'), /atom/);

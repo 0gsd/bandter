@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Band settings — Kleenex Girl Wonder — bandter</title>
+<link rel="stylesheet" href="../../public/css/bandter.css">
+<link rel="icon" type="image/svg+xml" href="../../public/img/bandter-favicon.svg">
+<link rel="alternate icon" type="image/png" href="../../public/img/bandter-favicon.png">
+</head>
+<body class="site-main page-band-settings">
+<a class="skip-link" href="#content">Skip to content</a>
+
+<div class="navstrip">
+  <a class="navstrip__logo" href="home.html"><img src="../../public/img/bandter-logo.svg" alt="bandter" width="128" height="32"></a>
+  <ul class="navstrip__links">
+    <li><a href="bands.html">all bands</a></li>
+    <li><a href="bestof.html">best of</a></li>
+    <li><a href="band.html" title="A random band">next blog &raquo;</a></li>
+  </ul>
+  <ul class="navstrip__user">
+    <li>hi, <a href="fan.html">dana_from_row_3</a></li>
+    <li><a href="me.html">your stuff</a></li>
+    <li><form class="inline-form" method="post" action="/logout"><button class="linkbtn" type="submit">sign out</button></form></li>
+  </ul>
+</div>
+
+<div class="wrap" style="--band-hue: 33">
+  <header class="banner banner--band">
+    <p class="banner__kicker"><a href="band.html">bandter.org/kgw/</a></p>
+    <p class="banner__title"><a href="band.html" data-text="Kleenex Girl Wonder">Kleenex Girl Wonder</a></p>
+    <p class="banner__tagline">Setlists &amp; stage banter, written down before we forget.</p>
+  </header>
+
+  <nav class="strip strip--band crumbs" aria-label="You are here">
+    <ul>
+      <li><a href="home.html">bandter.org/</a></li>
+      <li><a href="band.html">kgw/</a></li>
+      <li><span aria-current="page">settings</span></li>
+    </ul>
+  </nav>
+
+  <div class="cols cols--full">
+    <main id="content" class="col-main">
+<h1 class="pagehead">Band settings</h1>
+
+      <p class="notice notice--ok">Saved.</p>
+
+      <form class="form" method="post" action="/kgw/settings">
+        <div class="field field--required">
+          <label class="field__label" for="name">Band name</label>
+          <input type="text" id="name" name="name" maxlength="120" required value="Kleenex Girl Wonder">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="slug">Slug</label>
+          <div class="slugfield">
+            <span class="slugfield__pre">bandter.org/</span>
+            <input type="text" id="slug" name="slug" value="kgw" readonly aria-describedby="slug-hint">
+            <span class="slugfield__post">/</span>
+          </div>
+          <p class="field__hint" id="slug-hint">Your address cannot be changed. Links to it are all over the tree.</p>
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="bandcamp_url">Bandcamp URL</label>
+          <input type="url" id="bandcamp_url" name="bandcamp_url" value="https://example.bandcamp.com/">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="website_url">Website URL</label>
+          <input type="url" id="website_url" name="website_url" value="https://example.com/">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="formed">Formation date</label>
+          <input type="date" id="formed" name="formed" value="1994-06-01">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="locality">Current locality</label>
+          <input type="text" id="locality" name="locality" maxlength="120" value="New York, NY">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="member_count">Number of members</label>
+          <input type="number" id="member_count" name="member_count" min="1" max="99" value="4">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="member_names">Member names</label>
+          <textarea id="member_names" name="member_names" rows="4">Sample Singer
+Sample Guitarist
+Sample Bassist
+Sample Drummer</textarea>
+          <p class="field__hint">One per line.</p>
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="admin_emails">Additional band-admin e-mail addresses</label>
+          <textarea id="admin_emails" name="admin_emails" rows="3">sample.drummer@example.com</textarea>
+          <p class="field__hint">One per line. Removing an address removes that person&rsquo;s access.</p>
+        </div>
+
+        <p class="form__actions">
+          <button class="btn btn--primary" type="submit">Save settings</button>
+          <a href="band.html">Cancel</a>
+        </p>
+      </form>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <p class="linkfarm"><b>Related searches:</b>
+      <a href="bands.html">Free Setlists</a>
+      <a href="bestof.html">Top Rated Banter</a>
+      <a href="register.html">Register Band Online</a>
+      <a href="band.html">Random Blog</a>
+      <a href="login.html">Sign In Free</a>
+    </p>
+    <p class="badges">
+      <img src="../../public/img/88x31/bandter-now.png" width="88" height="31" alt="bandter now!">
+      <img src="../../public/img/88x31/clap-enabled.png" width="88" height="31" alt="Clap enabled">
+      <img src="../../public/img/88x31/best-viewed-at-11.png" width="88" height="31" alt="Best viewed at eleven">
+      <img src="../../public/img/88x31/valid-banter.png" width="88" height="31" alt="Valid banter 1.0">
+      <img src="../../public/img/88x31/made-with-setlists.png" width="88" height="31" alt="Made with setlists">
+      <img src="../../public/img/88x31/tree-of-blogs.png" width="88" height="31" alt="Tree of blogs">
+    </p>
+    <p class="footer__legal">bandter.org &mdash; a tree of blogs. Not affiliated with any social network you are thinking of. Entries belong to the bands who wrote them.</p>
+  </footer>
+</div>
+
+<script src="../../public/js/glitch.js" defer></script>
+</body>
+</html>

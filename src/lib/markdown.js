@@ -39,8 +39,8 @@ export function excerpt(markdown, max = 240) {
 }
 
 /**
- * Parse a setlist textarea. One song per line. A line ending in a colon
- * ("Encore:") is a section label rather than a song.
+ * Parse a setlist textarea. One song per line. A line of dashes ("---") is an
+ * encore break; a line ending in a colon ("Second set:") is a labelled break.
  * @returns {{ type: 'song' | 'label', text: string }[]}
  */
 export function parseSetlist(text) {
@@ -48,9 +48,9 @@ export function parseSetlist(text) {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
-    .map((line) =>
-      line.endsWith(':') && line.length > 1
-        ? { type: 'label', text: line.slice(0, -1).trim() }
-        : { type: 'song', text: line.replace(/^\d+[.)]\s+/, '') },
-    );
+    .map((line) => {
+      if (/^-{3,}$/.test(line)) return { type: 'label', text: 'encore' };
+      if (line.endsWith(':') && line.length > 1) return { type: 'label', text: line.slice(0, -1).trim() };
+      return { type: 'song', text: line.replace(/^\d+[.)]\s+/, '') };
+    });
 }

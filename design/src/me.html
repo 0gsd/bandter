@@ -1,0 +1,82 @@
+<!--
+title: Your stuff — bandter.org
+site: main
+page: me
+user: bandadmin
+banner: site
+tab: me
+cols: side
+-->
+      <h1 class="pagehead">Your stuff</h1>
+
+      <h2 class="subhead">Your fan name</h2>
+      <form class="form" method="post" action="/me">
+        <div class="field field--required">
+          <label class="field__label" for="fan_name">Fan name</label>
+          <input type="text" id="fan_name" name="fan_name" value="dana_from_row_3" maxlength="40" required aria-describedby="fan-hint">
+          <p class="field__hint" id="fan-hint">Shown next to your claps and comments. Your Google name and e-mail are never shown.</p>
+        </div>
+        <p class="form__actions">
+          <button class="btn btn--primary" type="submit">Save</button>
+          <a href="fan.html">View your public profile</a>
+        </p>
+      </form>
+
+      <h2 class="subhead">Your bands</h2>
+      <div class="tablewrap">
+        <table class="datatable">
+          <thead><tr><th scope="col">Band</th><th scope="col">Address</th><th scope="col" class="num">Entries</th><th scope="col" class="num">Drafts</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+          <tbody>
+            <tr>
+              <td><a href="band.html"><strong>Kleenex Girl Wonder</strong></a> <span class="status status--approved">approved</span></td>
+              <td><code>bandter.org/kgw/</code></td>
+              <td class="num">14</td>
+              <td class="num"><a href="drafts.html">2</a></td>
+              <td class="nowrap"><a class="btn btn--small btn--primary" href="editor.html">New entry</a> <a class="btn btn--small" href="band-settings.html">Settings</a></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 class="subhead">Your registrations</h2>
+      <div class="tablewrap">
+        <table class="datatable">
+          <thead><tr><th scope="col">Band</th><th scope="col">Requested address</th><th scope="col">Submitted</th><th scope="col">Status</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><strong>Laminated Mom II: The Relamination</strong></td>
+              <td><code>bandter.org/relaminated/</code></td>
+              <td class="nowrap"><time datetime="2026-12-02">Dec 2, 2026</time></td>
+              <td><span class="status status--pending">pending</span> <span class="small muted">a human is looking</span></td>
+            </tr>
+            <tr>
+              <td><strong>Dana &amp; the Row Threes</strong></td>
+              <td><code>bandter.org/row3/</code></td>
+              <td class="nowrap"><time datetime="2026-10-11">Oct 11, 2026</time></td>
+              <td><span class="status status--rejected">rejected</span> <span class="small muted">Note from admin: &ldquo;Lovely, but this is one person and a kazoo. Come back with a setlist.&rdquo;</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p><a class="btn" href="register.html">Register another band</a></p>
+
+      <p class="mock-note">state: fan with no bands</p>
+      <p class="empty">You are not in any bands (on here). <a href="register.html">Register one</a>?</p>
+<!--side-->
+      <section class="box">
+        <h2 class="box__head">You, in numbers</h2>
+        <div class="box__body">
+          <table class="details">
+            <tr><th scope="row">Member since</th><td>Mar 9, 2026</td></tr>
+            <tr><th scope="row">Claps given</th><td>412</td></tr>
+            <tr><th scope="row">Comments</th><td>23</td></tr>
+          </table>
+        </div>
+      </section>
+      <section class="box">
+        <h2 class="box__head">Signed in with Google</h2>
+        <div class="box__body">
+          <p class="small">d&hellip;@example.com</p>
+          <form method="post" action="/logout"><button class="btn btn--small" type="submit">Sign out</button></form>
+        </div>
+      </section>

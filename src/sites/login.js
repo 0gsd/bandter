@@ -6,7 +6,9 @@ import { loginPage } from '../views/login.js';
 
 export default function loginRoutes(app) {
   // The sign-in page. ?next= is where to go afterwards (our own sites only).
-  app.get('/', (c) => c.html(loginPage(c, { next: safeNext(c.req.query('next')) })));
+  app.get('/', (c) =>
+    c.html(loginPage(c, { next: safeNext(c.req.query('next')), bounce: Boolean(c.req.query('next')) })),
+  );
 
   // The browser posts the Firebase ID token here after the Google popup.
   app.post('/session', async (c) => {

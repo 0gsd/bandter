@@ -92,6 +92,16 @@ export async function bestOf() {
   return { entries: ranked, totalPublished: total };
 }
 
+/** The published shows just before and after this one (by show date), for "neighbouring shows". */
+export async function neighbours(entry) {
+  const published = entries.where('band', '==', entry.band).where('status', '==', 'published');
+  const [older, newer] = await Promise.all([
+    published.where('showDate', '<', entry.showDate).orderBy('showDate', 'desc').limit(1).get(),
+    published.where('showDate', '>', entry.showDate).orderBy('showDate', 'asc').limit(1).get(),
+  ]);
+  return { older: older.docs[0]?.data() || null, newer: newer.docs[0]?.data() || null };
+}
+
 export async function listVersions(entry) {
   const snap = await entries.doc(entryId(entry.band, entry.slug)).collection('versions').orderBy('n', 'desc').get();
   return snap.docs.map((d) => d.data());

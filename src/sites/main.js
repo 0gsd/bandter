@@ -86,12 +86,18 @@ export default function mainRoutes(app) {
 
   /* ---------- the signed-in fan's own page ---------- */
 
+  const fanStatsFor = async (uid) => {
+    const [clapStats, commentCount] = await Promise.all([clapsDb.clapStats(uid), commentsDb.commentCountByUser(uid)]);
+    return { ...clapStats, commentCount };
+  };
+
   const mePage = async (c, user, extra = {}, status = 200) => {
-    const [bands, registrations] = await Promise.all([
+    const [bands, registrations, fanStats] = await Promise.all([
       bandsDb.bandsForUser(user),
       bandsDb.registrationsForUser(user.uid),
+      fanStatsFor(user.uid),
     ]);
-    return c.html(views.mePage(c, { bands, registrations, justRegistered: c.req.query('registered') === '1', ...extra }), status);
+    return c.html(views.mePage(c, { bands, registrations, fanStats, justRegistered: c.req.query('registered') === '1', ...extra }), status);
   };
 
   app.get('/me', (c) => {
@@ -113,8 +119,14 @@ export default function mainRoutes(app) {
   app.get('/fan/:name', async (c) => {
     const fan = await usersDb.getUserByFanName(c.req.param('name'));
     if (!fan) return c.html(errorPage(c, { status: 404 }), 404);
-    const [claps, comments] = await Promise.all([clapsDb.clapsByUser(fan.uid), commentsDb.commentsByUser(fan.uid)]);
-    return c.html(views.fanPage(c, { fan, claps, comments }));
+    const [claps, comments, fanStats, bands] = await Promise.all([
+      clapsDb.clapsByUser(fan.uid),
+      commentsDb.commentsByUser(fan.uid),
+      fanStatsFor(fan.uid),
+      bandsDb.listApprovedBands(),
+    ]);
+    const bandNames = new Map(bands.map((b) => [b.slug, b.name]));
+    return c.html(views.fanPage(c, { fan, claps, comments, fanStats, bandNames }));
   });
 
   /** Comments link to their author by uid, so links survive a fan-name change. */
@@ -125,10 +137,10 @@ export default function mainRoutes(app) {
 
   /* ---------- small JSON helpers for the editor ---------- */
 
+  // Live preview for the editor: Markdown in (plain text body), safe HTML out.
   app.post('/api/preview', async (c) => {
-    if (!c.get('user')) return c.json({ error: 'Sign in first.' }, 401);
-    const form = await c.req.parseBody();
-    return c.json({ html: renderBanter(cleanString(form.body, 50000)) });
+    if (!c.get('user')) return c.text('Sign in first.', 401);
+    return c.html(renderBanter(cleanString(await c.req.text(), 50000)));
   });
 
   /* ---------- deleting a comment (author, band admin or site admin) ---------- */
@@ -284,13 +296,15 @@ export default function mainRoutes(app) {
   const entryPage = async (c, loaded, extra = {}, status = 200) => {
     const { band, entry, canEdit } = loaded;
     const user = c.get('user');
-    const [comments, myClaps] = await Promise.all([
+    const [comments, myClaps, years, neighbours] = await Promise.all([
       commentsDb.listComments(entry),
       user ? clapsDb.getClap(entry, user.uid) : 0,
+      entriesDb.archiveYears(band.slug),
+      entry.status === 'published' ? entriesDb.neighbours(entry) : { older: null, newer: null },
     ]);
     // Band members don't get to clap for their own shows.
     const canClap = Boolean(user) && !bandsDb.isBandAdmin(user, band);
-    return c.html(views.entryPage(c, { band, entry, comments, myClaps, canEdit, canClap, ...extra }), status);
+    return c.html(views.entryPage(c, { band, entry, comments, myClaps, canEdit, canClap, years, neighbours, ...extra }), status);
   };
 
   app.get(`/${BAND}/${ENTRY}`, async (c) => {
@@ -305,12 +319,12 @@ export default function mainRoutes(app) {
     const versions = await entriesDb.listVersions(entry); // newest first
     if (!versions.length) return c.html(errorPage(c, { status: 404 }), 404);
 
-    // ?v=3 shows what changed in version 3 (compared with version 2).
+    // ?from=1&to=3 compares any two versions; by default the latest with the one before.
     const byNumber = new Map(versions.map((v) => [v.n, v]));
-    const shown = byNumber.get(Number(c.req.query('v'))) || versions[0];
-    const previous = byNumber.get(shown.n - 1) || null;
-    const changes = previous ? diffVersions(previous, shown) : null;
-    return c.html(views.historyPage(c, { band, entry, versions, shown, previous, changes }));
+    const to = byNumber.get(Number(c.req.query('to'))) || versions[0];
+    const from = byNumber.get(Number(c.req.query('from'))) || byNumber.get(to.n - 1) || null;
+    const changes = from && from.n !== to.n ? diffVersions(from, to) : from ? [] : null;
+    return c.html(views.historyPage(c, { band, entry, versions, from, to, changes }));
   });
 
   app.post(`/${BAND}/${ENTRY}/clap`, async (c) => {

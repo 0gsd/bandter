@@ -1,104 +1,112 @@
 // admin.bandter.org — one page: pending requests, all bands, recent comments.
 
 import { siteUrl } from '../config.js';
-import { stamp } from '../lib/dates.js';
-import { html, layout, plural } from './common.js';
+import { stamp, iso } from '../lib/dates.js';
+import { html, layout } from './common.js';
 
-function registrationCard(r) {
-  const row = (label, value) => html`<tr><th scope="row">${label}</th><td>${value || html`<span class="hint">—</span>`}</td></tr>`;
-  const link = (url) => (url ? html`<a href="${url}" rel="nofollow noopener noreferrer" target="_blank">${url}</a>` : '');
+const dash = html`<span class="muted">&mdash;</span>`;
+
+function requestCard(r, fanNames) {
+  const row = (label, value) => html`<tr><th scope="row">${label}</th><td>${value || dash}</td></tr>`;
+  const link = (url) => (url ? html`<a href="${url}" rel="noopener nofollow noreferrer" target="_blank">${url}</a>` : '');
+  const fan = fanNames.get(r.requesterUid);
   return html`
-    <article class="request" id="request-${r.id}">
-      <h3>${r.name} <span class="tree-slug">→ bandter.org/${r.slug}/</span></h3>
-      <table class="details">
-        <tbody>
-          ${row('Requested by', r.requesterEmail)}
-          ${row('Sent', stamp(r.createdAt))}
-          ${row('Bandcamp', link(r.bandcampUrl))}
-          ${row('Website', link(r.websiteUrl))}
-          ${row('Formed', r.formed)}
-          ${row('Locality', r.locality)}
+    <article class="reqcard" id="request-${r.id}">
+      <h3 class="reqcard__head"><span>${r.name} &rarr; <code>bandter.org/${r.slug}/</code></span> <span class="status status--pending">pending</span></h3>
+      <div class="reqcard__body">
+        <table class="details">
+          ${row('Band name', r.name)}
+          ${row('Preferred slug', html`<code>${r.slug}</code>`)}
+          ${row('Requested by', html`${r.requesterEmail}${fan ? html` <span class="small muted">(fan: <a href="${siteUrl('main', `/fan/${fan}`)}">${fan}</a>)</span>` : ''}`)}
+          ${row('Submitted', html`<time datetime="${iso(r.createdAt)}">${stamp(r.createdAt)}</time>`)}
+          ${row('Bandcamp URL', link(r.bandcampUrl))}
+          ${row('Website URL', link(r.websiteUrl))}
+          ${row('Formation date', r.formed)}
+          ${row('Current locality', r.locality)}
           ${row('Members', r.memberCount ? String(r.memberCount) : '')}
-          ${row('Member names', (r.memberNames || []).join(', '))}
-          ${row('Extra admins', (r.adminEmails || []).join(', '))}
-        </tbody>
-      </table>
-      <div class="request-actions">
-        <form method="post" action="/registrations/${r.id}/approve" class="form form-inline">
-          <label>Slug <input type="text" name="slug" value="${r.slug}" maxlength="32" pattern="[a-z][a-z0-9\\-]{1,31}"></label>
-          <label>Note (optional) <input type="text" name="note" maxlength="500"></label>
-          <button type="submit" class="button button-good">Approve</button>
-        </form>
-        <form method="post" action="/registrations/${r.id}/reject" class="form form-inline">
-          <label>Reason (shown to requester) <input type="text" name="note" maxlength="500"></label>
-          <button type="submit" class="button button-bad">Reject</button>
+          ${row('Member names', r.memberNames?.length ? r.memberNames.map((name, i) => html`${i ? html`<br>` : ''}${name}`) : '')}
+          ${row('Extra admin e-mails', r.adminEmails?.length ? r.adminEmails.map((email, i) => html`${i ? html`<br>` : ''}${email}`) : '')}
+        </table>
+        <form class="reqcard__decide" method="post" action="/registrations/${r.id}">
+          <label for="slug-${r.id}">Slug to approve <span class="small muted">(change it only if theirs won&rsquo;t do)</span></label>
+          <input type="text" id="slug-${r.id}" name="slug" value="${r.slug}" maxlength="32" pattern="[a-z][a-z0-9\\-]{1,31}">
+          <label for="note-${r.id}">Note to the requester <span class="small muted">(optional, shown on their &ldquo;your stuff&rdquo; page)</span></label>
+          <textarea id="note-${r.id}" name="note" rows="3" maxlength="500"></textarea>
+          <button class="btn btn--ok" type="submit" name="decision" value="approve">Approve</button>
+          <button class="btn btn--danger" type="submit" name="decision" value="reject">Reject</button>
         </form>
       </div>
     </article>`;
 }
 
-export function adminPage(c, { pending, bands, comments, notice, error }) {
+export function adminPage(c, { pending, bands, comments, fanNames, fanCount, notice, error }) {
+  const user = c.get('user');
   const main = (path) => siteUrl('main', path);
   return layout(c, {
-    title: 'Admin',
+    title: 'bandter :: administration',
     pageClass: 'page-admin',
-    content: html`
-      ${notice ? html`<p class="notice" role="status">${notice}</p>` : ''}
-      ${error ? html`<p class="error" role="alert">${error}</p>` : ''}
+    banner: html`
+      <div class="titlebar">
+        <h1>bandter :: administration</h1>
+        <p>signed in as ${user.email} &middot; ${bands.length} bands &middot; ${pending.length} pending &middot; ${fanCount} fans</p>
+      </div>`,
+    strip: html`
+      <nav class="strip tabs" aria-label="Admin sections">
+        <ul>
+          <li><a href="#pending" aria-current="page">Pending registrations <span class="count">${pending.length}</span></a></li>
+          <li><a href="#bands">Bands</a></li>
+          <li><a href="#comments">Recent comments</a></li>
+          <li><a href="${main('/')}">&laquo; bandter.org</a></li>
+        </ul>
+      </nav>`,
+    main: html`
+      ${notice ? html`<p class="notice notice--ok">${notice}</p>` : ''}
+      ${error ? html`<p class="notice notice--err">${error}</p>` : ''}
 
-      <section class="box">
-        <h1>Pending registration requests (${pending.length})</h1>
-        ${pending.length ? pending.map(registrationCard) : html`<p class="empty">Nothing waiting. Go play a show.</p>`}
-      </section>
+      <h2 class="subhead" id="pending">Pending registration requests <span class="count">${pending.length}</span></h2>
+      ${pending.length ? pending.map((r) => requestCard(r, fanNames)) : html`<p class="empty">No pending requests. Go outside.</p>`}
 
-      <section class="box">
-        <h2>Bands (${bands.length})</h2>
-        ${bands.length
-          ? html`<table class="data">
-              <thead><tr><th>Band</th><th>Address</th><th>Admins</th><th>Entries</th><th>Status</th><th></th></tr></thead>
+      <h2 class="subhead" id="bands">All bands</h2>
+      ${bands.length
+        ? html`<div class="tablewrap">
+            <table class="datatable">
+              <thead><tr><th scope="col">Band</th><th scope="col">Slug</th><th scope="col">Admins</th><th scope="col" class="num">Entries</th><th scope="col">Approved</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Suspend</span></th></tr></thead>
               <tbody>
                 ${bands.map(
                   (b) => html`<tr>
-                    <td>${b.name}</td>
-                    <td><a href="${main(`/${b.slug}/`)}">/${b.slug}/</a></td>
-                    <td>${(b.adminEmails || []).join(', ')}</td>
-                    <td>${b.entryCount || 0}</td>
-                    <td><span class="tag tag-${b.status}">${b.status}</span></td>
-                    <td>
-                      <form method="post" action="/bands/${b.slug}/status" class="inline-form">
-                        <input type="hidden" name="status" value="${b.status === 'approved' ? 'suspended' : 'approved'}">
-                        <button type="submit" class="button ${b.status === 'approved' ? 'button-bad' : 'button-good'}">${b.status === 'approved' ? 'Suspend' : 'Reinstate'}</button>
-                      </form>
-                    </td>
+                    <td><a href="${main(`/${b.slug}/`)}">${b.name}</a></td><td><code>${b.slug}</code></td>
+                    <td>${(b.adminEmails || []).map((email, i) => html`${i ? html`<br>` : ''}${email}`)}</td>
+                    <td class="num">${b.entryCount || 0}</td><td class="nowrap">${iso(b.createdAt).slice(0, 10)}</td>
+                    <td><span class="status status--${b.status}">${b.status}</span></td>
+                    <td><form class="inline-form" method="post" action="/bands/${b.slug}/status">${b.status === 'approved'
+                      ? html`<button class="btn btn--small btn--danger" type="submit" name="status" value="suspended">Suspend</button>`
+                      : html`<button class="btn btn--small btn--ok" type="submit" name="status" value="approved">Unsuspend</button>`}</form></td>
                   </tr>`,
                 )}
               </tbody>
-            </table>`
-          : html`<p class="empty">No bands yet.</p>`}
-      </section>
+            </table>
+          </div>
+          <p class="small">Suspending hides a band&rsquo;s blog and entries from everyone but site admins. Nothing is deleted.</p>`
+        : html`<p class="empty">No bands yet.</p>`}
 
-      <section class="box">
-        <h2>Recent comments (${plural(comments.length, 'shown', 'shown')})</h2>
-        ${comments.length
-          ? html`<table class="data">
-              <thead><tr><th>When</th><th>Fan</th><th>On</th><th>Comment</th><th></th></tr></thead>
+      <h2 class="subhead" id="comments">Recent comments</h2>
+      ${comments.length
+        ? html`<div class="tablewrap">
+            <table class="datatable">
+              <thead><tr><th scope="col">When</th><th scope="col">Fan</th><th scope="col">On</th><th scope="col">Comment</th><th scope="col"><span class="visually-hidden">Delete</span></th></tr></thead>
               <tbody>
                 ${comments.map(
                   (comment) => html`<tr>
-                    <td>${stamp(comment.createdAt)}</td>
+                    <td class="nowrap"><time datetime="${iso(comment.createdAt)}">${stamp(comment.createdAt)}</time></td>
                     <td><a href="${main(`/fan-id/${comment.uid}`)}">${comment.fanName}</a></td>
-                    <td><a href="${main(`/${comment.band}/${comment.slug}#comment-${comment.id}`)}">${comment.entryTitle}</a></td>
-                    <td class="comment-body">${comment.body}</td>
-                    <td>
-                      <form method="post" action="/comments/${comment.id}/delete" class="inline-form">
-                        <button type="submit" class="button button-bad">Delete</button>
-                      </form>
-                    </td>
+                    <td><a href="${main(`/${comment.band}/${comment.slug}#comment-${comment.id}`)}">${comment.band} / ${comment.slug.slice(0, 10)}</a></td>
+                    <td>${comment.body}</td>
+                    <td><form class="inline-form" method="post" action="/comments/${comment.id}/delete"><button class="btn btn--small btn--danger" type="submit">Delete</button></form></td>
                   </tr>`,
                 )}
               </tbody>
-            </table>`
-          : html`<p class="empty">No comments yet.</p>`}
-      </section>`,
+            </table>
+          </div>`
+        : html`<p class="empty">No comments yet.</p>`}`,
   });
 }

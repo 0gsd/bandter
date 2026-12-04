@@ -73,3 +73,8 @@ export async function renameFan(uid, newName) {
     throw err;
   }
 }
+
+/** How many people have ever signed in (admin dashboard). */
+export async function countUsers() {
+  return (await users.count().get()).data().count;
+}

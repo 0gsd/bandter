@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bandter :: administration</title>
+<link rel="stylesheet" href="../../public/css/bandter.css">
+<link rel="icon" type="image/svg+xml" href="../../public/img/bandter-favicon.svg">
+<link rel="alternate icon" type="image/png" href="../../public/img/bandter-favicon.png">
+</head>
+<body class="site-admin page-admin">
+<a class="skip-link" href="#content">Skip to content</a>
+
+<div class="navstrip">
+  <a class="navstrip__logo" href="home.html"><img src="../../public/img/bandter-logo.svg" alt="bandter" width="128" height="32"></a>
+  <span class="navstrip__site">admin</span>
+  <ul class="navstrip__links">
+    <li><a href="bands.html">all bands</a></li>
+    <li><a href="bestof.html">best of</a></li>
+    <li><a href="band.html" title="A random band">next blog &raquo;</a></li>
+  </ul>
+  <ul class="navstrip__user">
+    <li>hi, <a href="fan.html">dana_from_row_3</a></li>
+    <li><a href="me.html">your stuff</a></li>
+    <li><a href="admin.html">admin</a></li>
+    <li><form class="inline-form" method="post" action="/logout"><button class="linkbtn" type="submit">sign out</button></form></li>
+  </ul>
+</div>
+
+<div class="wrap">
+  <div class="titlebar">
+    <h1>bandter :: administration</h1>
+    <p>signed in as owner@example.com &middot; 10 bands &middot; 2 pending &middot; 61 fans</p>
+  </div>
+
+  <nav class="strip tabs" aria-label="Admin sections">
+    <ul>
+      <li><a href="#pending" aria-current="page">Pending registrations <span class="count">2</span></a></li>
+      <li><a href="#bands">Bands</a></li>
+      <li><a href="#comments">Recent comments</a></li>
+      <li><a href="home.html">&laquo; bandter.org</a></li>
+    </ul>
+  </nav>
+
+  <div class="cols cols--full">
+    <main id="content" class="col-main">
+<p class="notice notice--ok">Approved <strong>Hot Dog Water Polo</strong>. It is live at <a href="band.html">bandter.org/hdwp/</a>.</p>
+
+      <h2 class="subhead" id="pending">Pending registration requests <span class="count">2</span></h2>
+
+      <article class="reqcard" id="request-58">
+        <h3 class="reqcard__head"><span>Laminated Mom II: The Relamination &rarr; <code>bandter.org/relaminated/</code></span> <span class="status status--pending">pending</span></h3>
+        <div class="reqcard__body">
+          <table class="details">
+            <tr><th scope="row">Band name</th><td>Laminated Mom II: The Relamination</td></tr>
+            <tr><th scope="row">Preferred slug</th><td><code>relaminated</code> <span class="small muted">(available)</span></td></tr>
+            <tr><th scope="row">Requested by</th><td>d.rowthree@example.com <span class="small muted">(fan: <a href="fan.html">dana_from_row_3</a>)</span></td></tr>
+            <tr><th scope="row">Submitted</th><td><time datetime="2026-12-02T19:44">Dec 2, 2026 7:44 PM</time></td></tr>
+            <tr><th scope="row">Bandcamp URL</th><td><a href="https://example.bandcamp.com/" rel="noopener nofollow">https://example.bandcamp.com/</a></td></tr>
+            <tr><th scope="row">Website URL</th><td><span class="muted">&mdash;</span></td></tr>
+            <tr><th scope="row">Formation date</th><td>2026-08-01</td></tr>
+            <tr><th scope="row">Current locality</th><td>Olympia, WA</td></tr>
+            <tr><th scope="row">Members</th><td>3</td></tr>
+            <tr><th scope="row">Member names</th><td>Sample Mom<br>Sample Laminator<br>Sample Drummer</td></tr>
+            <tr><th scope="row">Extra admin e-mails</th><td>laminator@example.com</td></tr>
+          </table>
+          <form class="reqcard__decide" method="post" action="/requests/58">
+            <label for="note-58">Note to the requester <span class="small muted">(optional, shown on their &ldquo;your stuff&rdquo; page)</span></label>
+            <textarea id="note-58" name="note" rows="3"></textarea>
+            <button class="btn btn--ok" type="submit" name="decision" value="approve">Approve</button>
+            <button class="btn btn--danger" type="submit" name="decision" value="reject">Reject</button>
+          </form>
+        </div>
+      </article>
+
+      <article class="reqcard" id="request-57">
+        <h3 class="reqcard__head"><span>mattress kingdom &rarr; <code>bandter.org/best-mattress-deals/</code></span> <span class="status status--pending">pending</span></h3>
+        <div class="reqcard__body">
+          <table class="details">
+            <tr><th scope="row">Band name</th><td>mattress kingdom</td></tr>
+            <tr><th scope="row">Preferred slug</th><td><code>best-mattress-deals</code> <span class="small muted">(available)</span></td></tr>
+            <tr><th scope="row">Requested by</th><td>sales@example.net <span class="small muted">(fan: <a href="fan.html">fan-60</a>)</span></td></tr>
+            <tr><th scope="row">Submitted</th><td><time datetime="2026-12-01T04:02">Dec 1, 2026 4:02 AM</time></td></tr>
+            <tr><th scope="row">Bandcamp URL</th><td><span class="muted">&mdash;</span></td></tr>
+            <tr><th scope="row">Website URL</th><td><a href="https://example.net/" rel="noopener nofollow">https://example.net/</a></td></tr>
+            <tr><th scope="row">Formation date</th><td><span class="muted">&mdash;</span></td></tr>
+            <tr><th scope="row">Current locality</th><td><span class="muted">&mdash;</span></td></tr>
+            <tr><th scope="row">Members</th><td><span class="muted">&mdash;</span></td></tr>
+            <tr><th scope="row">Member names</th><td><span class="muted">&mdash;</span></td></tr>
+            <tr><th scope="row">Extra admin e-mails</th><td><span class="muted">&mdash;</span></td></tr>
+          </table>
+          <form class="reqcard__decide" method="post" action="/requests/57">
+            <label for="note-57">Note to the requester <span class="small muted">(optional, shown on their &ldquo;your stuff&rdquo; page)</span></label>
+            <textarea id="note-57" name="note" rows="3"></textarea>
+            <button class="btn btn--ok" type="submit" name="decision" value="approve">Approve</button>
+            <button class="btn btn--danger" type="submit" name="decision" value="reject">Reject</button>
+          </form>
+        </div>
+      </article>
+
+      <p class="mock-note">state: queue empty</p>
+      <p class="empty">No pending requests. Go outside.</p>
+
+      <h2 class="subhead" id="bands">All bands</h2>
+      <div class="tablewrap">
+        <table class="datatable">
+          <thead><tr><th scope="col">Band</th><th scope="col">Slug</th><th scope="col">Admins</th><th scope="col" class="num">Entries</th><th scope="col">Approved</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Suspend</span></th></tr></thead>
+          <tbody>
+            <tr>
+              <td><a href="band.html">Kleenex Girl Wonder</a></td><td><code>kgw</code></td><td>2</td><td class="num">14</td><td class="nowrap">2026-11-12</td>
+              <td><span class="status status--approved">approved</span></td>
+              <td><form class="inline-form" method="post" action="/bands/kgw/status"><button class="btn btn--small btn--danger" type="submit" name="status" value="suspended">Suspend</button></form></td>
+            </tr>
+            <tr>
+              <td><a href="band.html">Laminated Mom</a></td><td><code>laminatedmom</code></td><td>3</td><td class="num">22</td><td class="nowrap">2026-11-13</td>
+              <td><span class="status status--approved">approved</span></td>
+              <td><form class="inline-form" method="post" action="/bands/laminatedmom/status"><button class="btn btn--small btn--danger" type="submit" name="status" value="suspended">Suspend</button></form></td>
+            </tr>
+            <tr>
+              <td><a href="band.html">Hot Dog Water Polo</a></td><td><code>hdwp</code></td><td>1</td><td class="num">3</td><td class="nowrap">2026-12-03</td>
+              <td><span class="status status--approved">approved</span></td>
+              <td><form class="inline-form" method="post" action="/bands/hdwp/status"><button class="btn btn--small btn--danger" type="submit" name="status" value="suspended">Suspend</button></form></td>
+            </tr>
+            <tr>
+              <td>Discount Vape Orchestra</td><td><code>dvo</code></td><td>1</td><td class="num">41</td><td class="nowrap">2026-11-15</td>
+              <td><span class="status status--suspended">suspended</span></td>
+              <td><form class="inline-form" method="post" action="/bands/dvo/status"><button class="btn btn--small btn--ok" type="submit" name="status" value="approved">Unsuspend</button></form></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small">Suspending hides a band&rsquo;s blog and entries from everyone but site admins. Nothing is deleted.</p>
+
+      <h2 class="subhead" id="comments">Recent comments</h2>
+      <div class="tablewrap">
+        <table class="datatable">
+          <thead><tr><th scope="col">When</th><th scope="col">Fan</th><th scope="col">On</th><th scope="col">Comment</th><th scope="col"><span class="visually-hidden">Delete</span></th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="nowrap"><time datetime="2026-12-03T22:10">Dec 3, 10:10 PM</time></td><td><a href="fan.html">fan-60</a></td><td><a href="post.html">kgw / 2026-11-21</a></td>
+              <td>GREAT POST!! have you considered a firmer mattress?? visit my page</td>
+              <td><form class="inline-form" method="post" action="/comments/330/delete"><button class="btn btn--small btn--danger" type="submit">Delete</button></form></td>
+            </tr>
+            <tr>
+              <td class="nowrap"><time datetime="2026-11-23T00:17">Nov 23, 12:17 AM</time></td><td><a href="fan.html">xX_setlist_thief_Xx</a></td><td><a href="post.html#comment-315">kgw / 2026-11-21</a></td>
+              <td>song 9 was not on the paper setlist. i have the paper setlist. i will not be taking questions</td>
+              <td><form class="inline-form" method="post" action="/comments/315/delete"><button class="btn btn--small btn--danger" type="submit">Delete</button></form></td>
+            </tr>
+            <tr>
+              <td class="nowrap"><time datetime="2026-11-22T11:03">Nov 22, 11:03 AM</time></td><td><a href="fan.html">merchtablemike</a></td><td><a href="post.html#comment-312">kgw / 2026-11-21</a></td>
+              <td>Can confirm the pillar had a great night. Also the ice machine came in early on song 5 TWICE. Fire the ice machine.</td>
+              <td><form class="inline-form" method="post" action="/comments/312/delete"><button class="btn btn--small btn--danger" type="submit">Delete</button></form></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <p class="linkfarm"><b>Related searches:</b>
+      <a href="bands.html">Free Setlists</a>
+      <a href="bestof.html">Top Rated Banter</a>
+      <a href="register.html">Register Band Online</a>
+      <a href="band.html">Random Blog</a>
+      <a href="login.html">Sign In Free</a>
+    </p>
+    <p class="badges">
+      <img src="../../public/img/88x31/bandter-now.png" width="88" height="31" alt="bandter now!">
+      <img src="../../public/img/88x31/clap-enabled.png" width="88" height="31" alt="Clap enabled">
+      <img src="../../public/img/88x31/best-viewed-at-11.png" width="88" height="31" alt="Best viewed at eleven">
+      <img src="../../public/img/88x31/valid-banter.png" width="88" height="31" alt="Valid banter 1.0">
+      <img src="../../public/img/88x31/made-with-setlists.png" width="88" height="31" alt="Made with setlists">
+      <img src="../../public/img/88x31/tree-of-blogs.png" width="88" height="31" alt="Tree of blogs">
+    </p>
+    <p class="footer__legal">bandter.org &mdash; a tree of blogs. Not affiliated with any social network you are thinking of. Entries belong to the bands who wrote them.</p>
+  </footer>
+</div>
+
+<script src="../../public/js/glitch.js" defer></script>
+</body>
+</html>

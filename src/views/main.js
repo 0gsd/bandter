@@ -1,606 +1,924 @@
-// Pages of the main site (bandter.org).
+// Pages of the main site (bandter.org). Markup follows design/README.md.
 
 import { siteUrl } from '../config.js';
 import { loginUrl } from '../auth.js';
 import { longDate, shortDate, stamp, iso } from '../lib/dates.js';
 import { renderBanter, excerpt, parseSetlist } from '../lib/markdown.js';
 import { LIMITS } from '../lib/validate.js';
-import { html, raw, layout, field, plural, bandHue } from './common.js';
+import {
+  html, raw, layout, siteTabs, crumbs, box, avatar, odometer, plural, hueOf,
+} from './common.js';
 
-/* ---------- shared pieces ---------- */
+/* ========== shared pieces ========== */
 
-const where = (e) => [e.venue, e.city].filter(Boolean).join(' · ');
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const TWO_DAYS = 48 * 60 * 60 * 1000;
+const dash = html`<span class="muted">&mdash;</span>`;
+const host = (url) => { try { return new URL(url).host; } catch { return url; } };
 
-/** One entry in a listing (front page, band blog). */
-function entrySummary(entry, { bandName } = {}) {
-  const url = `/${entry.band}/${entry.slug}`;
+/** The banner at the top of a band's pages. */
+function bandBanner(band) {
   return html`
-    <article class="entry-summary">
-      <p class="entry-date"><time datetime="${entry.showDate}">${longDate(entry.showDate)}</time></p>
-      <h3 class="entry-title"><a href="${url}">${entry.title}</a></h3>
-      ${bandName ? html`<p class="entry-band">by <a href="/${entry.band}/">${bandName}</a></p>` : ''}
-      ${where(entry) ? html`<p class="entry-where">${where(entry)}</p>` : ''}
-      <p class="entry-excerpt">${excerpt(entry.body) || (entry.setlist ? `Setlist: ${parseSetlist(entry.setlist).filter((s) => s.type === 'song').length} songs.` : '')}</p>
-      <p class="entry-meta">
-        <a href="${url}#claps" class="clap-count">${plural(entry.clapTotal || 0, 'clap')}</a>
-        <a href="${url}#comments" class="comment-count">${plural(entry.commentCount || 0, 'comment')}</a>
-      </p>
-    </article>`;
+    <header class="banner banner--band">
+      <p class="banner__kicker"><a href="/${band.slug}/">bandter.org/${band.slug}/</a></p>
+      <p class="banner__title"><a href="/${band.slug}/" data-text="${band.name}">${band.name}</a></p>
+      <p class="banner__tagline">Setlists &amp; stage banter, written down before we forget.</p>
+    </header>`;
 }
 
-/** The setlist as a numbered list; "Encore:" style lines become labels. */
-function setlistHtml(text) {
+/** Breadcrumbs for a band page: bandter.org/ › slug/ › …rest */
+const bandCrumbs = (band, ...rest) =>
+  crumbs(
+    [{ label: 'bandter.org/', href: '/' }, { label: `${band.slug}/`, href: `/${band.slug}/` }, ...rest],
+    { band: true },
+  );
+
+/** The little tear-off calendar next to an entry. */
+function datechip(showDate) {
+  const [year, month, day] = showDate.split('-');
+  return html`<time class="datechip" datetime="${showDate}" aria-hidden="true"><span class="datechip__mon">${MONTHS[Number(month) - 1]}</span><span class="datechip__day">${Number(day)}</span><span class="datechip__year">${year}</span></time>`;
+}
+
+const whereLine = (e) =>
+  e.venue || e.city
+    ? html`<p class="entry__where">${e.venue ? html`<span class="venue">${e.venue}</span> ` : ''}${e.city ? html`<span class="city">${e.city}</span>` : ''}</p>`
+    : '';
+
+const stats = (entry, url) => html`<span class="entry__stats"><a class="stat stat--claps" href="${url}#claps"><b>${entry.clapTotal || 0}</b> ${entry.clapTotal === 1 ? 'clap' : 'claps'}</a> <a class="stat stat--comments" href="${url}#comments"><b>${entry.commentCount || 0}</b> ${entry.commentCount === 1 ? 'comment' : 'comments'}</a></span>`;
+
+/**
+ * A list of entry summaries under date headings (blog index, front page).
+ * @param {object[]} entries
+ * @param {object} [opts]
+ * @param {Map<string,string>} [opts.bandNames]  show each entry's band (front page)
+ * @param {2|3} [opts.level]                     heading level of the date heads
+ */
+function entryList(entries, { bandNames, level = 2 } = {}) {
+  const dateTag = `h${level}`;
+  const titleTag = `h${level + 1}`;
+  let lastDate = '';
+  return entries.map((entry) => {
+    const url = `/${entry.band}/${entry.slug}`;
+    const head = entry.showDate === lastDate
+      ? ''
+      : raw(`<${dateTag} class="datehead"><time datetime="${entry.showDate}">${longDate(entry.showDate)}</time></${dateTag}>`);
+    lastDate = entry.showDate;
+    const fresh = entry.publishedAt?.toMillis && Date.now() - entry.publishedAt.toMillis() < TWO_DAYS;
+    const text = excerpt(entry.body) || (entry.setlist ? `${plural(parseSetlist(entry.setlist).filter((s) => s.type === 'song').length, 'song')} on the setlist.` : '');
+    return html`
+      ${head}
+      <article class="entry"${bandNames ? raw(` style="--band-hue: ${hueOf(entry.band)}"`) : ''}>
+        ${datechip(entry.showDate)}
+        ${bandNames ? html`<p class="entry__band"><a href="/${entry.band}/">${bandNames.get(entry.band) || entry.band}</a>${fresh ? html` <span class="blinkie">new!</span>` : ''}</p>` : ''}
+        ${raw(`<${titleTag} class="entry__title">`)}<a href="${url}">${entry.title}</a>${raw(`</${titleTag}>`)}
+        ${whereLine(entry)}
+        ${text ? html`<div class="entry__excerpt"><p>${text}</p></div>` : ''}
+        <p class="entry__foot">posted ${stamp(entry.publishedAt)} ${stats(entry, url)}</p>
+      </article>`;
+  });
+}
+
+/** The setlist as a numbered list; break lines ("---", "Encore:") aren't numbered. */
+function setlistSheet(text) {
   const items = parseSetlist(text);
   if (!items.length) return '';
   let n = 0;
   return html`
-    <section class="setlist">
-      <h3>Setlist</h3>
-      <ol>
+    <section class="setlist-sheet" aria-labelledby="setlist-h">
+      <h2 id="setlist-h">Setlist</h2>
+      <ol class="setlist">
         ${items.map((item) =>
           item.type === 'label'
-            ? html`<li class="setlist-label">${item.text}</li>`
+            ? html`<li class="setlist__break">${item.text}</li>`
             : html`<li value="${(n += 1)}">${item.text}</li>`,
         )}
       </ol>
     </section>`;
 }
 
-/** MySpace-style details table for a band. */
-function bandDetails(band) {
+/** Profile-page style details table for a band (sidebar). */
+function detailsBox(band) {
   const row = (label, value) => (value ? html`<tr><th scope="row">${label}</th><td>${value}</td></tr>` : '');
-  return html`
-    <table class="details">
-      <caption>${band.name}’s details</caption>
-      <tbody>
+  const members = band.memberCount || band.memberNames?.length
+    ? html`${band.memberCount || band.memberNames.length}${band.memberNames?.length ? html`<br><span class="small">${band.memberNames.join(', ')}</span>` : ''}`
+    : '';
+  return box(
+    `${band.name}’s Details`,
+    html`
+      <p style="text-align:center">${avatar(band.name)}</p>
+      <table class="details">
         ${row('Band', band.name)}
         ${row('Formed', band.formed)}
-        ${row('Location', band.locality)}
-        ${row('Members', band.memberCount ? String(band.memberCount) : '')}
-        ${row('Line-up', band.memberNames?.length ? band.memberNames.join(', ') : '')}
-        ${row('Bandcamp', band.bandcampUrl ? html`<a href="${band.bandcampUrl}" rel="nofollow noopener">${new URL(band.bandcampUrl).host}</a>` : '')}
-        ${row('Website', band.websiteUrl ? html`<a href="${band.websiteUrl}" rel="nofollow noopener">${new URL(band.websiteUrl).host}</a>` : '')}
-        ${row('Entries', String(band.entryCount || 0))}
-      </tbody>
-    </table>`;
+        ${row('Locality', band.locality)}
+        ${row('Members', members)}
+        ${row('Bandcamp', band.bandcampUrl ? html`<a href="${band.bandcampUrl}" rel="noopener nofollow">${host(band.bandcampUrl)}</a>` : '')}
+        ${row('Website', band.websiteUrl ? html`<a href="${band.websiteUrl}" rel="noopener nofollow">${host(band.websiteUrl)}</a>` : '')}
+      </table>`,
+    'details',
+  );
 }
 
-const bandAdminLinks = (band) => html`
-  <nav class="band-admin" aria-label="Band admin">
-    <strong>You run this blog:</strong>
-    <a href="/${band.slug}/new">New entry</a>
-    <a href="/${band.slug}/drafts">Drafts</a>
-    <a href="/${band.slug}/settings">Band settings</a>
-  </nav>`;
+function archiveBox(band, years, currentYear) {
+  if (!years.length) return '';
+  const total = years.reduce((sum, y) => sum + y.count, 0);
+  return box(
+    'Archive',
+    html`
+      <ul class="archive">
+        <li><a href="/${band.slug}/"${currentYear ? '' : raw(' aria-current="true"')}>All shows</a> <span>${total}</span></li>
+        ${years.map((y) => html`<li><a href="/${band.slug}/?year=${y.year}"${y.year === currentYear ? raw(' aria-current="true"') : ''}>${y.year}</a> <span>${y.count}</span></li>`)}
+      </ul>`,
+  );
+}
 
-/* ---------- front page and directory ---------- */
+const extended = (text) => html`<p class="extended">${text}</p>`;
 
-export function homePage(c, { bands, recent }) {
+/* ========== forms ========== */
+
+/**
+ * A labelled form field.
+ * @param {object} f
+ * @param {string} f.name
+ * @param {string} f.label
+ * @param {'text'|'date'|'url'|'number'|'textarea'} [f.type]
+ * @param {unknown} [f.value]         arrays are shown one item per line
+ * @param {string} [f.error]
+ * @param {unknown} [f.hint]
+ * @param {boolean} [f.required]
+ * @param {boolean} [f.stack]         label above the control (editor layout)
+ * @param {string} [f.controlClass]
+ * @param {Record<string, string|number|boolean>} [f.attrs]  extra attributes for the control
+ * @param {(control: unknown) => unknown} [f.wrap]           wrap the control (slug prefix, etc.)
+ */
+function field({ name, label, type = 'text', value = '', error, hint, required = false, stack = false, controlClass = '', attrs = {}, wrap }) {
+  const id = `f-${name}`;
+  const describedBy = [hint ? `${id}-hint` : '', error ? `${id}-error` : ''].filter(Boolean).join(' ');
+  const all = {
+    ...attrs,
+    ...(controlClass ? { class: controlClass } : {}),
+    ...(describedBy ? { 'aria-describedby': describedBy } : {}),
+    ...(error ? { 'aria-invalid': 'true' } : {}),
+    ...(required ? { required: true } : {}),
+  };
+  const extra = Object.entries(all)
+    .filter(([, v]) => v !== false && v !== undefined && v !== null)
+    .map(([k, v]) => (v === true ? html` ${k}` : html` ${k}="${v}"`));
+  const shown = Array.isArray(value) ? value.join('\n') : value ?? '';
+  const control =
+    type === 'textarea'
+      ? html`<textarea id="${id}" name="${name}"${extra}>${shown}</textarea>`
+      : html`<input type="${type}" id="${id}" name="${name}" value="${shown}"${extra}>`;
+  return html`
+    <div class="field${stack ? ' field--stack' : ''}${required ? ' field--required' : ''}">
+      <label class="field__label" for="${id}">${label}</label>
+      ${wrap ? wrap(control) : control}
+      ${error ? html`<p class="field__error" id="${id}-error">${error}</p>` : ''}
+      ${hint ? html`<p class="field__hint" id="${id}-hint">${hint}</p>` : ''}
+    </div>`;
+}
+
+/** The band-detail fields shared by registration and band settings. */
+function bandFields(values, errors) {
+  return html`
+    ${field({ name: 'bandcampUrl', label: 'Bandcamp URL', value: values.bandcampUrl, error: errors.bandcampUrl, attrs: { placeholder: 'https://yourband.bandcamp.com/', maxlength: LIMITS.url, inputmode: 'url' } })}
+    ${field({ name: 'websiteUrl', label: 'Website URL', value: values.websiteUrl, error: errors.websiteUrl, attrs: { placeholder: 'https://', maxlength: LIMITS.url, inputmode: 'url' } })}
+    ${field({ name: 'formed', label: 'Formation date', value: values.formed, error: errors.formed, hint: 'Roughly is fine. A year, or “summer 1994”.', attrs: { maxlength: LIMITS.formed } })}
+    ${field({ name: 'locality', label: 'Current locality', value: values.locality, error: errors.locality, attrs: { placeholder: 'City, State / Country', maxlength: LIMITS.locality } })}
+    ${field({ name: 'memberCount', label: 'Number of members', type: 'number', value: values.memberCount, error: errors.memberCount, attrs: { min: 1, max: 999, inputmode: 'numeric' } })}
+    ${field({ name: 'memberNames', label: 'Member names', type: 'textarea', value: values.memberNames, error: errors.memberNames, hint: 'One per line.', attrs: { rows: 4 } })}
+    ${field({ name: 'adminEmails', label: 'Additional band-admin e-mail addresses', type: 'textarea', value: values.adminEmails, error: errors.adminEmails, hint: 'One per line. These people can also write and edit entries once they sign in with that Google account. Never shown publicly.', attrs: { rows: 3 } })}`;
+}
+
+/* ========== front page and directory ========== */
+
+export function homePage(c, { bands, recent, leaves, best, topBands, stats: totals }) {
+  const user = c.get('user');
   const names = new Map(bands.map((b) => [b.slug, b.name]));
+  const TREE_LIMIT = 24;
+  const shown = bands.slice(0, TREE_LIMIT);
+
+  const tree = html`
+    <ul class="tree">
+      <li class="tree__root"><a href="/">bandter.org/</a>
+        <ul>
+          ${shown.map((b) => {
+            const own = leaves.get(b.slug) || [];
+            const more = (b.entryCount || 0) - own.length;
+            return html`
+              <li style="--band-hue: ${hueOf(b.slug)}"><a class="tree__band" href="/${b.slug}/">${b.slug}/</a> <span class="tree__name">${b.name}</span> <span class="tree__meta">${[b.locality, plural(b.entryCount || 0, 'entry', 'entries')].filter(Boolean).join(' · ')}</span>
+                ${own.length
+                  ? html`<ul>
+                      ${own.map((e) => html`<li class="tree__leaf"><time datetime="${e.showDate}">${e.showDate}</time> <a href="/${e.band}/${e.slug}">${e.title}</a> <span class="tree__claps">${plural(e.clapTotal || 0, 'clap')}</span></li>`)}
+                      ${more > 0 ? html`<li class="tree__leaf tree__more"><a href="/${b.slug}/">${more} more&hellip;</a></li>` : ''}
+                    </ul>`
+                  : ''}
+              </li>`;
+          })}
+          ${bands.length > shown.length
+            ? html`<li class="tree__more"><a href="/bands">${plural(bands.length - shown.length, 'more branch', 'more branches')} &mdash; see all bands&hellip;</a></li>`
+            : ''}
+          ${bands.length ? '' : html`<li class="tree__more"><a href="/register">No branches yet. Yours could be the first&hellip;</a></li>`}
+        </ul>
+      </li>
+    </ul>`;
+
   return layout(c, {
-    title: 'setlists & stage banter',
+    title: 'bandter.org — a tree of blogs',
     pageClass: 'page-home',
-    content: html`
-      <section class="box intro">
-        <h1>Welcome to bandter</h1>
-        <p>
-          <strong>bandter</strong> is a tree of blogs. Every band gets a branch, and on it they keep the
-          <em>setlists</em> they played and the <em>banter</em> they said between songs, one entry per show.
-          Superfans clap (on a scale of 1 to 11) and comment.
-        </p>
-        <p class="cta">
-          <a class="button" href="/register">Register your band</a>
-          <a class="button button-alt" href="${siteUrl('bestof', '/')}">See the best of bandter</a>
-        </p>
-      </section>
+    strip: siteTabs('home'),
+    main: html`
+      <h1 class="pagehead">Welcome to the tree <small>&mdash; ${plural(totals.bands, 'band')}, ${plural(totals.entries, 'entry', 'entries')}, ${plural(totals.claps, 'clap')}</small></h1>
 
-      <div class="columns">
-        <section class="box recent">
-          <h2>Fresh bandter</h2>
-          ${recent.length
-            ? recent.map((e) => entrySummary(e, { bandName: names.get(e.band) || e.band }))
-            : html`<p class="empty">Nobody has posted yet. Be the first band on the tree.</p>`}
-        </section>
+      <figure class="figure">
+        <img src="/static/img/tree.png" width="240" height="240" alt="A blocky, badly compressed picture of a tree with colourful square leaves.">
+        <figcaption>fig. 1 &mdash; the tree (artist&rsquo;s impression)</figcaption>
+      </figure>
 
-        <aside class="box tree">
-          <h2>The tree of blogs</h2>
-          ${bands.length
-            ? html`<ul class="tree-list">
-                ${bands.map(
-                  (b) => html`<li style="--band-hue: ${bandHue(b.slug)}">
-                    <a href="/${b.slug}/">${b.name}</a>
-                    <span class="tree-slug">/${b.slug}/</span>
-                  </li>`,
-                )}
-              </ul>
-              <p><a href="/bands">Full band list →</a></p>`
-            : html`<p class="empty">No branches yet.</p>`}
-        </aside>
-      </div>`,
+      <p class="lede"><strong>bandter</strong> is where bands keep a diary of the shows they played: the <em>setlist</em>, and the <em>banter</em> &mdash; everything that got said into a microphone that wasn&rsquo;t a song.</p>
+      <p>Every band gets its own blog, hanging off the tree at <code>bandter.org/yourband/</code>. Every entry is one show, filed under the date it happened. Superfans sign in, leave comments, and clap from 1 to 11.</p>
+      <p>That is the whole website. <a href="/register">Register your band</a>, or climb around below.</p>
+
+      <h2 class="subhead" id="tree">The tree of blogs</h2>
+      ${tree}
+
+      <h2 class="subhead" id="recent">Fresh from the stage</h2>
+      ${recent.length
+        ? entryList(recent, { bandNames: names, level: 3 })
+        : html`<p class="empty">Nobody has posted yet. The stage is yours.</p>`}
+
+      <p class="right"><a href="/bands">Browse every band &raquo;</a></p>`,
+    side: html`
+      ${user
+        ? extended(html`<a href="/fan/${user.fanName}">${user.fanName}</a> is in your extended network.<br>(That is you.)`)
+        : extended(html`You are not signed in.<br><a href="${loginUrl(c)}">Sign in</a> to find out who is in your extended network.`)}
+
+      ${topBands.length
+        ? box(
+            'bandter’s Top 8',
+            html`
+              <ol class="top8">
+                ${topBands.map((b) => html`<li><a href="/${b.slug}/">${avatar(b.name)}${b.name}</a></li>`)}
+              </ol>
+              <p class="small muted">The eight most-clapped bands. <a href="/bands">View all of bandter&rsquo;s bands</a></p>`,
+          )
+        : ''}
+
+      ${box(
+        'In a band?',
+        html`
+          <p>Get <code>bandter.org/yourband/</code> and start writing down what you said before the second song.</p>
+          <p><a class="btn btn--primary btn--big" href="/register">Register your band</a></p>
+          <p class="small muted">Free. A human approves every band.</p>`,
+        'cta',
+      )}
+
+      ${best.length
+        ? box(
+            'Best of bandter',
+            html`
+              <ol>
+                ${best.map((e) => html`<li><a href="/${e.band}/${e.slug}">${e.title}</a> <span class="tree__claps">${e.clapTotal}</span></li>`)}
+              </ol>
+              <p><a href="${siteUrl('bestof', '/')}">The whole top 1% &raquo;</a></p>`,
+          )
+        : ''}
+
+      ${box('Claps so far', html`<p>${odometer(totals.claps, 6)}</p><p class="small muted">claps given across the whole tree.</p>`)}`,
   });
 }
 
 export function bandsPage(c, { bands }) {
   return layout(c, {
-    title: 'All bands',
+    title: 'All bands — bandter.org',
     pageClass: 'page-bands',
-    content: html`
-      <section class="box">
-        <h1>All bands on bandter</h1>
-        <p>${plural(bands.length, 'registered and approved band')}. <a href="/register">Add yours.</a></p>
-        ${bands.length
-          ? html`<table class="data">
+    strip: siteTabs('bands'),
+    main: html`
+      <h1 class="pagehead">All bands <small>&mdash; every approved branch of the tree, A to Z</small></h1>
+      ${bands.length
+        ? html`<div class="tablewrap">
+            <table class="datatable">
               <thead>
-                <tr><th>Band</th><th>Address</th><th>Location</th><th>Formed</th><th>Entries</th></tr>
+                <tr><th scope="col">Band</th><th scope="col">Address</th><th scope="col">Locality</th><th scope="col">Formed</th><th scope="col" class="num">Entries</th></tr>
               </thead>
               <tbody>
                 ${bands.map(
-                  (b) => html`<tr>
-                    <td><a href="/${b.slug}/">${b.name}</a></td>
-                    <td><a href="/${b.slug}/">bandter.org/${b.slug}/</a></td>
-                    <td>${b.locality}</td>
-                    <td>${b.formed}</td>
-                    <td>${b.entryCount || 0}</td>
-                  </tr>`,
+                  (b) => html`<tr><td><a href="/${b.slug}/"><strong>${b.name}</strong></a></td><td><code>bandter.org/${b.slug}/</code></td><td>${b.locality || dash}</td><td>${b.formed || dash}</td><td class="num">${b.entryCount || 0}</td></tr>`,
                 )}
               </tbody>
-            </table>`
-          : html`<p class="empty">No bands yet.</p>`}
-      </section>`,
+            </table>
+          </div>`
+        : html`<p class="empty">No bands yet. The tree is a stump.</p>`}
+      <p class="muted">${plural(bands.length, 'band')}. Not here yet? <a href="/register">Register your band</a> &mdash; a human looks at every request.</p>`,
   });
 }
 
-/* ---------- registering ---------- */
-
-/** The band-detail fields shared by registration and band settings. */
-function bandFields(values, errors) {
-  return html`
-    ${field({ name: 'bandcampUrl', label: 'Bandcamp URL', value: values.bandcampUrl, error: errors.bandcampUrl, attrs: { placeholder: 'yourband.bandcamp.com', maxlength: LIMITS.url } })}
-    ${field({ name: 'websiteUrl', label: 'Website URL', value: values.websiteUrl, error: errors.websiteUrl, attrs: { maxlength: LIMITS.url } })}
-    ${field({ name: 'formed', label: 'Formation date', value: values.formed, error: errors.formed, hint: 'A year is fine. So is “summer 1994”.', attrs: { maxlength: LIMITS.formed } })}
-    ${field({ name: 'locality', label: 'Current locality', value: values.locality, error: errors.locality, attrs: { placeholder: 'City, State / Country', maxlength: LIMITS.locality } })}
-    ${field({ name: 'memberCount', label: 'Number of band members', type: 'number', value: values.memberCount, error: errors.memberCount, attrs: { min: 1, max: 999 } })}
-    ${field({ name: 'memberNames', label: 'Band member names', type: 'textarea', value: values.memberNames, error: errors.memberNames, hint: 'One per line.', attrs: { rows: 4 } })}
-    ${field({ name: 'adminEmails', label: 'Additional band admin e-mail addresses', type: 'textarea', value: values.adminEmails, error: errors.adminEmails, hint: 'One per line. These Google accounts will also be able to post for the band. Never shown publicly.', attrs: { rows: 3 } })}`;
-}
+/* ========== registering ========== */
 
 export function registerPage(c, { values, errors }) {
+  const user = c.get('user');
   return layout(c, {
-    title: 'Register your band',
+    title: 'Register your band — bandter.org',
     pageClass: 'page-register',
-    content: html`
-      <section class="box">
-        <h1>Register your band</h1>
-        <p>
-          Only the band name and slug are required, but the more you fill in, the easier it is to confirm
-          you’re really the band, and the faster you’ll be approved. A human reviews every request.
+    strip: siteTabs('register'),
+    main: html`
+      <h1 class="pagehead">Register your band</h1>
+      <p class="lede">Claim a branch of the tree. Only the two starred fields are required &mdash; but a human approves every band, and <strong>the more you tell us, the faster that goes</strong>.</p>
+
+      ${errors.form ? html`<p class="notice notice--err">${errors.form}</p>` : ''}
+
+      <form class="form" method="post" action="/register">
+        <p class="form__legend"><span style="color:var(--err)">*</span> required</p>
+        ${field({ name: 'name', label: 'Band name', value: values.name, error: errors.name, required: true, attrs: { maxlength: LIMITS.bandName, 'data-slug-source': true } })}
+        ${field({
+          name: 'slug', label: 'Preferred slug', value: values.slug, error: errors.slug, required: true,
+          hint: 'Lowercase letters, numbers and dashes, starting with a letter. This is your address forever, so choose like it is a tattoo.',
+          attrs: { maxlength: 32, pattern: '[a-z][a-z0-9\\-]{1,31}', autocapitalize: 'none', spellcheck: 'false', 'data-slug-input': true },
+          wrap: (control) => html`<div class="slugfield"><span class="slugfield__pre">bandter.org/</span>${control}<span class="slugfield__post">/</span></div>`,
+        })}
+        ${bandFields(values, errors)}
+        <p class="form__actions">
+          <button class="btn btn--primary btn--big" type="submit">Request my branch</button>
         </p>
-        ${errors.form ? html`<p class="error" role="alert">${errors.form}</p>` : ''}
-        <form method="post" action="/register" class="form">
-          ${field({ name: 'name', label: 'Band name', value: values.name, error: errors.name, required: true, attrs: { maxlength: LIMITS.bandName } })}
-          ${field({ name: 'slug', label: 'Preferred slug', value: values.slug, error: errors.slug, required: true, hint: 'Your blog’s address: bandter.org/your-slug/. Lowercase letters, numbers and dashes. It can’t be changed later.', attrs: { pattern: '[a-z][a-z0-9\\-]{1,31}', maxlength: 32, autocapitalize: 'none', spellcheck: 'false', 'data-slug-preview': true } })}
-          ${bandFields(values, errors)}
-          <p class="form-actions"><button type="submit" class="button">Send registration request</button></p>
-        </form>
-      </section>`,
+      </form>`,
+    side: html`
+      ${box(
+        'How this works',
+        html`<ol>
+          <li>You ask for a branch.</li>
+          <li>A human checks you are a band and not a mattress store.</li>
+          <li>You write down your setlists and what you said between songs.</li>
+          <li>Superfans clap. Up to 11.</li>
+        </ol>`,
+      )}
+      ${box(
+        'Faster approval',
+        html`<p>A Bandcamp or website link is the single quickest way to prove you exist.</p>
+          <p class="small muted">Signed in as <a href="/fan/${user.fanName}">${user.fanName}</a>. You will be this band&rsquo;s first admin.</p>`,
+      )}`,
   });
 }
 
 export function bandSettingsPage(c, { band, values, errors, saved }) {
   const v = values || band;
   return layout(c, {
-    title: `Band settings · ${band.name}`,
+    title: `Band settings — ${band.name}`,
     pageClass: 'page-band-settings',
-    hue: bandHue(band.slug),
-    content: html`
-      <section class="box">
-        <p class="crumbs"><a href="/${band.slug}/">← ${band.name}</a></p>
-        <h1>Band settings</h1>
-        ${saved ? html`<p class="notice" role="status">Saved.</p>` : ''}
-        <form method="post" action="/${band.slug}/settings" class="form">
-          ${field({ name: 'name', label: 'Band name', value: v.name, error: errors.name, required: true, attrs: { maxlength: LIMITS.bandName } })}
-          ${field({ name: 'slug', label: 'Slug', value: band.slug, hint: `bandter.org/${band.slug}/ — the address can’t be changed.`, attrs: { readonly: true, disabled: true } })}
-          ${bandFields(v, errors)}
-          <p class="form-actions"><button type="submit" class="button">Save settings</button></p>
-        </form>
-      </section>`,
+    hue: hueOf(band.slug),
+    banner: bandBanner(band),
+    strip: bandCrumbs(band, { label: 'settings' }),
+    main: html`
+      <h1 class="pagehead">Band settings</h1>
+      ${saved ? html`<p class="notice notice--ok">Saved.</p>` : ''}
+      <form class="form" method="post" action="/${band.slug}/settings">
+        ${field({ name: 'name', label: 'Band name', value: v.name, error: errors.name, required: true, attrs: { maxlength: LIMITS.bandName } })}
+        ${field({
+          name: 'slug', label: 'Slug', value: band.slug, hint: 'Your address cannot be changed. It is a tattoo.',
+          attrs: { readonly: true },
+          wrap: (control) => html`<div class="slugfield"><span class="slugfield__pre">bandter.org/</span>${control}<span class="slugfield__post">/</span></div>`,
+        })}
+        ${bandFields(v, errors)}
+        <p class="form__actions">
+          <button class="btn btn--primary" type="submit">Save settings</button>
+          <a href="/${band.slug}/">Cancel</a>
+        </p>
+      </form>`,
   });
 }
 
-/* ---------- the signed-in fan's page, and public fan profiles ---------- */
+/* ========== the signed-in fan's page, and public fan profiles ========== */
 
-const STATUS_LABEL = { pending: 'Pending approval', approved: 'Approved', rejected: 'Not approved' };
+const STATUS_NOTE = { pending: 'a human is looking', approved: 'it’s live', rejected: '' };
 
-export function mePage(c, { bands, registrations, justRegistered, fanNameError, fanNameTried }) {
+/** "s…@example.com" — enough to recognise your own address, no more. */
+const maskEmail = (email) => String(email).replace(/^(.)[^@]*/, '$1…');
+
+export function mePage(c, { bands, registrations, fanStats, justRegistered, fanNameError, fanNameTried }) {
   const user = c.get('user');
+  const newest = registrations[0];
   return layout(c, {
-    title: 'Your stuff',
+    title: 'Your stuff — bandter.org',
     pageClass: 'page-me',
-    content: html`
-      ${justRegistered
-        ? html`<p class="notice" role="status">Thanks! Your registration request is in. It’s <strong>pending approval</strong>; this page will show when it’s live.</p>`
+    strip: siteTabs(),
+    main: html`
+      <h1 class="pagehead">Your stuff</h1>
+
+      ${justRegistered && newest
+        ? html`<div class="notice notice--pending">
+            <p><strong>Thanks &mdash; your request is in the queue.</strong></p>
+            <p><code>bandter.org/${newest.slug}/</code> is reserved for <strong>${newest.name}</strong> while a human takes a look. You will see it here the moment it is approved. Nothing else to do.</p>
+          </div>`
         : ''}
-      <section class="box">
-        <h1>Your stuff</h1>
-        <p>You’re signed in as the superfan <a href="/fan/${user.fanName}"><strong>${user.fanName}</strong></a>. <a href="/fan/${user.fanName}">View your public profile</a>.</p>
-        <form method="post" action="/me/fan-name" class="form form-inline">
-          ${field({ name: 'fanName', label: 'Fan name', value: fanNameTried ?? user.fanName, error: fanNameError, hint: 'Shown next to your comments and claps. 3–32 lowercase letters, numbers, dashes, underscores.', attrs: { maxlength: 32, autocapitalize: 'none', spellcheck: 'false' } })}
-          <p class="form-actions"><button type="submit" class="button">Change fan name</button></p>
-        </form>
-      </section>
 
-      <section class="box">
-        <h2>Your bands</h2>
-        ${bands.length
-          ? html`<ul class="my-bands">
-              ${bands.map(
-                (b) => html`<li>
-                  <a href="/${b.slug}/"><strong>${b.name}</strong></a> ${b.status === 'suspended' ? html`<span class="tag tag-bad">suspended</span>` : ''}
-                  — <a href="/${b.slug}/new">new entry</a> · <a href="/${b.slug}/drafts">drafts</a> · <a href="/${b.slug}/settings">settings</a>
-                </li>`,
-              )}
-            </ul>`
-          : html`<p class="empty">You don’t run any band blogs yet. <a href="/register">Register your band.</a></p>`}
-      </section>
+      <h2 class="subhead">Your fan name</h2>
+      <form class="form" method="post" action="/me/fan-name">
+        ${field({ name: 'fanName', label: 'Fan name', value: fanNameTried ?? user.fanName, error: fanNameError, required: true, hint: 'Shown next to your claps and comments. 3–32 lowercase letters, numbers, dashes or underscores. Your Google name and e-mail are never shown.', attrs: { maxlength: 32, autocapitalize: 'none', spellcheck: 'false' } })}
+        <p class="form__actions">
+          <button class="btn btn--primary" type="submit">Save</button>
+          <a href="/fan/${user.fanName}">View your public profile</a>
+        </p>
+      </form>
 
-      ${registrations.length
-        ? html`<section class="box">
-            <h2>Your registration requests</h2>
-            <table class="data">
-              <thead><tr><th>Band</th><th>Address</th><th>Sent</th><th>Status</th></tr></thead>
+      <h2 class="subhead">Your bands</h2>
+      ${bands.length
+        ? html`<div class="tablewrap">
+            <table class="datatable">
+              <thead><tr><th scope="col">Band</th><th scope="col">Address</th><th scope="col" class="num">Entries</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
               <tbody>
-                ${registrations.map(
-                  (r) => html`<tr>
-                    <td>${r.name}</td>
-                    <td>bandter.org/${r.slug}/</td>
-                    <td>${stamp(r.createdAt)}</td>
-                    <td><span class="tag tag-${r.status}">${STATUS_LABEL[r.status] || r.status}</span>${r.note ? html` <span class="hint">“${r.note}”</span>` : ''}</td>
+                ${bands.map(
+                  (b) => html`<tr>
+                    <td><a href="/${b.slug}/"><strong>${b.name}</strong></a> <span class="status status--${b.status}">${b.status}</span></td>
+                    <td><code>bandter.org/${b.slug}/</code></td>
+                    <td class="num">${b.entryCount || 0}</td>
+                    <td class="nowrap"><a class="btn btn--small btn--primary" href="/${b.slug}/new">New entry</a> <a class="btn btn--small" href="/${b.slug}/drafts">Drafts</a> <a class="btn btn--small" href="/${b.slug}/settings">Settings</a></td>
                   </tr>`,
                 )}
               </tbody>
             </table>
-          </section>`
-        : ''}`,
+          </div>`
+        : html`<p class="empty">You are not in any bands (on here). <a href="/register">Register one</a>?</p>`}
+
+      ${registrations.length
+        ? html`
+            <h2 class="subhead">Your registrations</h2>
+            <div class="tablewrap">
+              <table class="datatable">
+                <thead><tr><th scope="col">Band</th><th scope="col">Requested address</th><th scope="col">Submitted</th><th scope="col">Status</th></tr></thead>
+                <tbody>
+                  ${registrations.map(
+                    (r) => html`<tr>
+                      <td><strong>${r.name}</strong></td>
+                      <td><code>bandter.org/${r.slug}/</code></td>
+                      <td class="nowrap"><time datetime="${iso(r.createdAt)}">${stamp(r.createdAt)}</time></td>
+                      <td><span class="status status--${r.status}">${r.status}</span> <span class="small muted">${r.note ? html`Note from admin: &ldquo;${r.note}&rdquo;` : STATUS_NOTE[r.status] || ''}</span></td>
+                    </tr>`,
+                  )}
+                </tbody>
+              </table>
+            </div>`
+        : ''}
+      ${bands.length || registrations.length ? html`<p><a class="btn" href="/register">Register another band</a></p>` : ''}`,
+    side: html`
+      ${box(
+        'You, in numbers',
+        html`<table class="details">
+          <tr><th scope="row">Claps given</th><td>${fanStats.clapTotal}</td></tr>
+          <tr><th scope="row">Entries clapped</th><td>${fanStats.clapCount}</td></tr>
+          <tr><th scope="row">Comments</th><td>${fanStats.commentCount}</td></tr>
+        </table>`,
+      )}
+      ${box(
+        'Signed in with Google',
+        html`<p class="small">${maskEmail(user.email)}</p>
+          <form method="post" action="${siteUrl('login', '/logout')}">
+            <input type="hidden" name="next" value="${siteUrl('main', '/')}">
+            <button class="btn btn--small" type="submit">Sign out</button>
+          </form>`,
+      )}`,
   });
 }
 
-export function fanPage(c, { fan, claps, comments }) {
-  const totalClaps = claps.reduce((sum, clap) => sum + clap.value, 0);
+export function fanPage(c, { fan, claps, comments, fanStats, bandNames }) {
+  const bandName = (slug) => bandNames.get(slug) || slug;
   return layout(c, {
-    title: fan.fanName,
+    title: `${fan.fanName} — bandter.org`,
     pageClass: 'page-fan',
-    content: html`
-      <section class="box fan-profile">
-        <table class="fan-facts">
-          <tbody>
-            <tr><th scope="row">superfan:</th><td><h1>${fan.fanName}</h1></td></tr>
-            <tr><th scope="row">since:</th><td>${stamp(fan.createdAt)}</td></tr>
-            <tr><th scope="row">claps given:</th><td>${totalClaps} across ${plural(claps.length, 'entry', 'entries')}</td></tr>
-            <tr><th scope="row">comments:</th><td>${comments.length}</td></tr>
-          </tbody>
-        </table>
-      </section>
+    strip: siteTabs(),
+    main: html`
+      <h1 class="pagehead">${avatar(fan.fanName, { small: true })} ${fan.fanName} <small>&mdash; superfan</small></h1>
+      <table class="details" style="max-width: 420px; margin-bottom: 1.4em">
+        <tr><th scope="row">Fan</th><td>${fan.fanName}</td></tr>
+        <tr><th scope="row">Member since</th><td><time datetime="${iso(fan.createdAt)}">${stamp(fan.createdAt)}</time></td></tr>
+        <tr><th scope="row">Claps given</th><td><strong>${fanStats.clapTotal}</strong> across ${plural(fanStats.clapCount, 'entry', 'entries')}</td></tr>
+        <tr><th scope="row">Comments</th><td><strong>${fanStats.commentCount}</strong></td></tr>
+      </table>
 
-      <section class="box" id="claps">
-        <h2>Claps</h2>
-        ${claps.length
-          ? html`<ol class="fan-list">
-              ${claps.map(
-                (clap) => html`<li>
-                  <span class="claps-given">${plural(clap.value, 'clap')}</span>
-                  for <a href="/${clap.band}/${clap.slug}">${clap.entryTitle}</a>
-                  <span class="fan-list-meta">(<a href="/${clap.band}/">/${clap.band}/</a>, show of ${shortDate(clap.showDate)}) · ${stamp(clap.updatedAt)}</span>
-                </li>`,
-              )}
-            </ol>`
-          : html`<p class="empty">No claps yet.</p>`}
-      </section>
+      <h2 class="subhead" id="claps">Claps (${fanStats.clapCount})</h2>
+      ${claps.length
+        ? html`<div class="tablewrap">
+            <table class="datatable">
+              <thead><tr><th scope="col" class="num">Claps</th><th scope="col">Entry</th><th scope="col">Band</th><th scope="col">Clapped</th></tr></thead>
+              <tbody>
+                ${claps.map(
+                  (clap) => html`<tr><td class="num">${clap.value}</td><td><a href="/${clap.band}/${clap.slug}">${clap.entryTitle}</a></td><td><a href="/${clap.band}/">${bandName(clap.band)}</a></td><td class="nowrap"><time datetime="${iso(clap.updatedAt)}">${stamp(clap.updatedAt)}</time></td></tr>`,
+                )}
+              </tbody>
+            </table>
+          </div>
+          ${fanStats.clapCount > claps.length ? html`<p class="small muted">Showing the latest ${claps.length}.</p>` : ''}`
+        : html`<p class="empty">No claps yet. Hands still in pockets.</p>`}
 
-      <section class="box" id="comments">
-        <h2>Comments</h2>
-        ${comments.length
-          ? html`<ol class="fan-list">
-              ${comments.map(
-                (comment) => html`<li>
-                  <span class="fan-list-meta">${stamp(comment.createdAt)} on <a href="/${comment.band}/${comment.slug}#comment-${comment.id}">${comment.entryTitle}</a></span>
-                  <p class="comment-body">${comment.body}</p>
-                </li>`,
-              )}
-            </ol>`
-          : html`<p class="empty">No comments yet.</p>`}
-      </section>`,
+      <h2 class="subhead" id="comments">Comments (${fanStats.commentCount})</h2>
+      ${comments.length
+        ? html`<ul class="plainlist">
+            ${comments.map(
+              (comment) => html`<li>
+                <p class="comment__text">${comment.body}</p>
+                <p class="small muted">on <a href="/${comment.band}/${comment.slug}#comment-${comment.id}">${comment.entryTitle}</a> &middot; <a href="/${comment.band}/">${bandName(comment.band)}</a> &middot; <time datetime="${iso(comment.createdAt)}">${stamp(comment.createdAt)}</time></p>
+              </li>`,
+            )}
+          </ul>
+          ${fanStats.commentCount > comments.length ? html`<p class="small muted">Showing the latest ${comments.length}.</p>` : ''}`
+        : html`<p class="empty">No comments yet. Strong, silent type.</p>`}`,
   });
 }
 
-/* ---------- a band's blog ---------- */
+/* ========== a band's blog ========== */
+
+function adminBox(band, extraLinks = '') {
+  return box(
+    'Band admin',
+    html`<ul class="contact-grid">
+      ${extraLinks}
+      <li><a href="/${band.slug}/new">New entry</a></li>
+      <li><a href="/${band.slug}/drafts">Drafts</a></li>
+      <li><a href="/${band.slug}/settings">Band settings</a></li>
+    </ul>`,
+    'admin',
+  );
+}
+
+function linksBox(band) {
+  return box(
+    'Links',
+    html`<ul class="contact-grid">
+      ${band.bandcampUrl ? html`<li><a href="${band.bandcampUrl}" rel="noopener nofollow">Bandcamp</a></li>` : ''}
+      ${band.websiteUrl ? html`<li><a href="${band.websiteUrl}" rel="noopener nofollow">Website</a></li>` : ''}
+      <li><a href="/${band.slug}/feed.xml">Atom feed</a></li>
+      <li><a href="${siteUrl('bestof', '/')}">Best of</a></li>
+      <li><a href="/bands">All bands</a></li>
+    </ul>`,
+  );
+}
 
 export function bandPage(c, { band, entries, years, page, year, hasMore, canEdit }) {
-  const pageUrl = (p) => `/${band.slug}/?${new URLSearchParams({ ...(year ? { year } : {}), ...(p > 1 ? { page: String(p) } : {}) })}`.replace(/\?$/, '');
+  const perPage = 10;
+  const total = year ? years.find((y) => y.year === year)?.count || 0 : years.reduce((sum, y) => sum + y.count, 0);
+  const pages = Math.max(page + (hasMore ? 1 : 0), Math.ceil(total / perPage), 1);
+  const pageUrl = (p) => {
+    const query = new URLSearchParams({ ...(year ? { year } : {}), ...(p > 1 ? { page: String(p) } : {}) }).toString();
+    return `/${band.slug}/${query ? `?${query}` : ''}`;
+  };
+
   return layout(c, {
-    title: band.name,
+    title: `${band.name} — bandter.org/${band.slug}/`,
     pageClass: 'page-band',
-    hue: bandHue(band.slug),
+    hue: hueOf(band.slug),
+    banner: bandBanner(band),
+    strip: bandCrumbs(band),
     head: html`<link rel="alternate" type="application/atom+xml" title="${band.name} on bandter" href="/${band.slug}/feed.xml">`,
-    content: html`
-      <header class="band-banner">
-        <h1><a href="/${band.slug}/">${band.name}</a></h1>
-        <p class="band-address">bandter.org/${band.slug}/${band.status === 'suspended' ? html` <span class="tag tag-bad">suspended</span>` : ''}</p>
-      </header>
-      ${canEdit ? bandAdminLinks(band) : ''}
+    main: html`
+      <h1 class="visually-hidden">${band.name}: entries</h1>
+      ${band.status === 'suspended' ? html`<p class="notice notice--err">This blog is suspended. Only site admins can see it.</p>` : ''}
+      ${year ? html`<p class="notice">Shows from <strong>${year}</strong>. <a href="/${band.slug}/">Show all</a></p>` : ''}
 
-      <div class="columns">
-        <section class="blog">
-          ${year ? html`<p class="notice">Shows from ${year}. <a href="/${band.slug}/">Show all</a></p>` : ''}
-          ${entries.length
-            ? entries.map((e) => entrySummary(e))
-            : html`<p class="empty box">${canEdit ? html`Nothing here yet. <a href="/${band.slug}/new">Write your first entry.</a>` : 'No entries yet.'}</p>`}
-          ${page > 1 || hasMore
-            ? html`<nav class="pager" aria-label="Pages">
-                ${page > 1 ? html`<a href="${pageUrl(page - 1)}" rel="prev">← Newer shows</a>` : html`<span></span>`}
-                <span>page ${page}</span>
-                ${hasMore ? html`<a href="${pageUrl(page + 1)}" rel="next">Older shows →</a>` : html`<span></span>`}
-              </nav>`
-            : ''}
-        </section>
+      ${entries.length
+        ? entryList(entries)
+        : html`<p class="empty">${canEdit ? html`Nothing here yet. <a href="/${band.slug}/new">Write your first entry</a>.` : 'No entries yet. They are probably still loading out.'}</p>`}
 
-        <aside class="sidebar">
-          <section class="box">${bandDetails(band)}</section>
-          ${years.length
-            ? html`<section class="box">
-                <h2>Archive</h2>
-                <ul class="archive">
-                  ${years.map((y) => html`<li><a href="/${band.slug}/?year=${y.year}"${y.year === year ? raw(' aria-current="true"') : ''}>${y.year}</a> (${y.count})</li>`)}
-                </ul>
-              </section>`
-            : ''}
-          <section class="box">
-            <h2>Links</h2>
-            <ul class="links">
-              <li><a href="/${band.slug}/feed.xml">Atom feed</a></li>
-              <li><a href="/bands">Other bands</a></li>
-            </ul>
-          </section>
-        </aside>
-      </div>`,
+      ${pages > 1
+        ? html`<nav class="pager" aria-label="Pages">
+            ${page > 1 ? html`<a href="${pageUrl(page - 1)}" rel="prev">&laquo; Newer shows</a>` : html`<span class="pager__off">&laquo; Newer shows</span>`}
+            <ol class="pager__pages">
+              ${Array.from({ length: Math.min(pages, 20) }, (_, i) => i + 1).map((p) =>
+                p === page ? html`<li><span aria-current="page">${p}</span></li>` : html`<li><a href="${pageUrl(p)}">${p}</a></li>`,
+              )}
+            </ol>
+            ${hasMore ? html`<a href="${pageUrl(page + 1)}" rel="next">Older shows &raquo;</a>` : html`<span class="pager__off">Older shows &raquo;</span>`}
+          </nav>`
+        : ''}`,
+    side: html`
+      ${extended(`${band.name} is in your extended network`)}
+      ${canEdit ? adminBox(band) : ''}
+      ${detailsBox(band)}
+      ${box('Total claps', html`<p>${odometer(band.clapTotal || 0)}</p><p class="small muted">across ${plural(band.entryCount || 0, 'entry', 'entries')}.</p>`)}
+      ${archiveBox(band, years, year)}
+      ${linksBox(band)}`,
   });
 }
 
-function clapOMeter(c, { band, entry, myClaps, canClap }) {
+/* ========== one entry ========== */
+
+function clapometer(c, { band, entry, myClaps, canClap }) {
   const user = c.get('user');
   const url = `/${band.slug}/${entry.slug}`;
-  let control;
-  if (entry.status !== 'published') {
-    control = html`<p class="hint">Claps open once this entry is published.</p>`;
-  } else if (!user) {
-    control = html`<p><a href="${loginUrl(c)}">Sign in</a> to clap for this.</p>`;
-  } else if (!canClap) {
-    control = html`<p class="hint">You’re in the band. No clapping for yourself.</p>`;
-  } else {
-    control = html`
-      <form method="post" action="${url}/clap" class="clap-form">
+  const total = entry.clapTotal || 0;
+  const count = entry.clapCount || 0;
+  const average = count ? (total / count).toFixed(1) : '0';
+  const open = entry.status === 'published' && user && canClap;
+  const scale = (name) => html`
+    <div class="clapometer__scale" style="--avg: ${average}">
+      ${Array.from({ length: 11 }, (_, i) => i + 1).map(
+        (n) => html`<label class="clap"><input type="radio" name="${name}" value="${n}"${open && n === myClaps ? raw(' checked') : ''}${open && n === 1 ? raw(' required') : ''}><span>${n}</span></label>`,
+      )}
+    </div>`;
+  const legend = html`<legend>How hard are you clapping? <span>1 is polite. 11 is 11.</span></legend>`;
+
+  let body;
+  if (open) {
+    body = html`
+      <form class="clapometer__form" method="post" action="${url}/clap" data-clapometer>
         <fieldset>
-          <legend>${myClaps ? `You gave this ${plural(myClaps, 'clap')}. Change it?` : 'How many claps? (it goes to 11)'}</legend>
-          <div class="clap-scale">
-            ${Array.from({ length: 11 }, (_, i) => i + 1).map(
-              (n) => html`<label class="clap-step"><input type="radio" name="claps" value="${n}"${n === myClaps ? raw(' checked') : ''} required><span>${n}</span></label>`,
-            )}
-          </div>
-          <button type="submit" class="button">Clap</button>
+          ${legend}
+          ${scale('claps')}
+          <p class="clapometer__actions">
+            <button class="btn btn--primary" type="submit">Clap</button>
+            <span class="clapometer__you">${myClaps
+              ? html`You gave this <output data-clap-output>${myClaps}</output> claps. Change your mind any time.`
+              : html`You are about to give this <output data-clap-output>&hellip;</output> claps.`}</span>
+          </p>
         </fieldset>
       </form>`;
+  } else {
+    const action = entry.status !== 'published'
+      ? html`<span class="clapometer__you">Clapping opens when this entry is published.</span>`
+      : !user
+        ? html`<a class="btn btn--primary" href="${loginUrl(c)}">Sign in to clap</a> <span class="clapometer__you">Superfans only. It takes one click.</span>`
+        : html`<span class="clapometer__you">You are in the band. No clapping for yourself.</span>`;
+    body = html`
+      <div class="clapometer__form">
+        <fieldset disabled>
+          ${legend}
+          ${scale('claps-locked')}
+        </fieldset>
+        <p class="clapometer__actions">${action}</p>
+      </div>`;
   }
+
   return html`
-    <section class="box claps" id="claps">
-      <h3>Clap-o-meter</h3>
-      <p class="clap-total"><strong>${entry.clapTotal || 0}</strong> ${entry.clapTotal === 1 ? 'clap' : 'claps'} from ${plural(entry.clapCount || 0, 'superfan')}</p>
-      ${control}
+    <section class="clapometer" id="claps" aria-labelledby="claps-h">
+      <h2 class="clapometer__head" id="claps-h">Clap-o-meter <small>goes to 11</small></h2>
+      <div class="clapometer__readout">
+        ${odometer(total, 4)}
+        <p class="clapometer__total"><strong>${total}</strong> ${total === 1 ? 'clap' : 'claps'} from <strong>${count}</strong> ${count === 1 ? 'clapper' : 'clappers'}</p>
+      </div>
+      ${body}
     </section>`;
 }
 
-export function entryPage(c, { band, entry, comments, myClaps, canEdit, canClap, commentError, commentDraft }) {
+export function entryPage(c, { band, entry, comments, myClaps, canEdit, canClap, years, neighbours, commentError, commentDraft }) {
   const user = c.get('user');
   const url = `/${band.slug}/${entry.slug}`;
   const isDraft = entry.status !== 'published';
-  return layout(c, {
-    title: `${entry.title} · ${band.name}`,
-    pageClass: 'page-entry',
-    hue: bandHue(band.slug),
-    content: html`
-      <header class="band-banner band-banner-small">
-        <p class="band-name"><a href="/${band.slug}/">${band.name}</a></p>
-      </header>
-      ${canEdit
-        ? html`<nav class="band-admin" aria-label="Band admin">
-            ${isDraft ? html`<strong class="tag tag-pending">Draft — only the band can see this</strong>` : ''}
-            <a href="${url}/edit">Edit this entry</a>
-            <a href="/${band.slug}/drafts">Drafts</a>
-          </nav>`
-        : ''}
+  const neighbour = (label, e, none) =>
+    e
+      ? html`<li><span class="muted small">${label} &middot; ${shortDate(e.showDate)}</span><br><a href="/${e.band}/${e.slug}">${e.title}</a></li>`
+      : html`<li><span class="muted small">${label}</span><br><span class="muted">${none}</span></li>`;
 
-      <article class="box entry">
-        <p class="entry-date"><time datetime="${entry.showDate}">${longDate(entry.showDate)}</time></p>
-        <h2 class="entry-title">${entry.title}</h2>
-        ${where(entry) ? html`<p class="entry-where">${where(entry)}</p>` : ''}
-        ${setlistHtml(entry.setlist)}
-        ${entry.body ? html`<section class="banter"><h3>Banter</h3>${raw(renderBanter(entry.body))}</section>` : ''}
-        <p class="entry-footer">
-          posted by <a href="/${band.slug}/">${band.name}</a>${entry.publishedAt ? html` on <time datetime="${iso(entry.publishedAt)}">${stamp(entry.publishedAt)}</time>` : ''}
-          ${entry.version > 1
-            ? html` · edited — <a href="${url}/history">view history (${plural(entry.version, 'version')})</a>`
-            : entry.version === 1 ? html` · <a href="${url}/history">history</a>` : ''}
-        </p>
+  return layout(c, {
+    title: `${entry.title} — ${band.name}`,
+    pageClass: 'page-entry',
+    hue: hueOf(band.slug),
+    banner: bandBanner(band),
+    strip: bandCrumbs(band, { label: entry.showDate }),
+    main: html`
+      ${isDraft ? html`<p class="notice notice--pending"><strong>Draft.</strong> Only band admins can see this. <a href="${url}/edit">Edit or publish it</a>.</p>` : ''}
+
+      <article class="entry entry--full">
+        <h2 class="datehead"><time datetime="${entry.showDate}">${longDate(entry.showDate)}</time></h2>
+        <h1 class="entry__title">${entry.title}</h1>
+        ${whereLine(entry)}
+        ${entry.version > 1
+          ? html`<p class="entry__edited">Edited ${stamp(entry.updatedAt)} &mdash; <a href="${url}/history">view history (${plural(entry.version, 'version')})</a></p>`
+          : ''}
+
+        ${setlistSheet(entry.setlist)}
+
+        ${entry.body
+          ? html`<h2 class="sectionhead" id="banter-h">Banter</h2>
+              <div class="banter">${raw(renderBanter(entry.body))}</div>`
+          : ''}
+
+        <p class="entry__foot">posted by <a href="/${band.slug}/">${band.name}</a>${entry.publishedAt ? html` at <a href="${url}" rel="bookmark"><time datetime="${iso(entry.publishedAt)}">${stamp(entry.publishedAt)}</time></a>` : ''} ${stats({ ...entry, commentCount: comments.length }, '')}</p>
       </article>
 
-      ${clapOMeter(c, { band, entry, myClaps, canClap })}
+      ${clapometer(c, { band, entry, myClaps, canClap })}
 
-      <section class="box comments" id="comments">
-        <h3>${plural(comments.length, 'comment')}</h3>
-        ${comments.map(
-          (comment) => html`
-            <div class="comment" id="comment-${comment.id}">
-              <p class="comment-head">
-                <a href="/fan-id/${comment.uid}" class="comment-author">${comment.fanName}</a>
-                <time datetime="${iso(comment.createdAt)}">${stamp(comment.createdAt)}</time>
-                ${user && (canEdit || user.uid === comment.uid)
-                  ? html`<form method="post" action="/comments/${comment.id}/delete" class="inline-form"><button type="submit" class="linkish">delete</button></form>`
-                  : ''}
-              </p>
-              <p class="comment-body">${comment.body}</p>
-            </div>`,
-        )}
+      <section class="comments" id="comments" aria-labelledby="comments-h">
+        <h2 class="sectionhead" id="comments-h">${plural(comments.length, 'comment')}</h2>
+        ${comments.length
+          ? html`<ol class="comments__list">
+              ${comments.map(
+                (comment) => html`
+                  <li class="comment" id="comment-${comment.id}">
+                    <div class="comment__who">${avatar(comment.fanName, { small: true })}<a href="/fan-id/${comment.uid}">${comment.fanName}</a></div>
+                    <div class="comment__body">
+                      <div class="comment__meta"><time datetime="${iso(comment.createdAt)}">${stamp(comment.createdAt)}</time>
+                        ${user && (canEdit || user.uid === comment.uid)
+                          ? html`<form method="post" action="/comments/${comment.id}/delete"><button class="linkbtn linkbtn--danger" type="submit">delete</button></form>`
+                          : ''}
+                      </div>
+                      <p class="comment__text">${comment.body}</p>
+                    </div>
+                  </li>`,
+              )}
+            </ol>`
+          : html`<p class="empty">No comments yet. Somebody has to go first.</p>`}
+
         ${isDraft
           ? ''
           : user
-            ? html`<form method="post" action="${url}/comments" class="form comment-form">
-                ${field({ name: 'body', label: `Comment as ${user.fanName}`, type: 'textarea', value: commentDraft, error: commentError, required: true, attrs: { rows: 4, maxlength: LIMITS.comment } })}
-                <p class="form-actions"><button type="submit" class="button">Post comment</button></p>
+            ? html`<form class="comment-form" method="post" action="${url}/comments">
+                ${commentError ? html`<p class="notice notice--err">${commentError}</p>` : ''}
+                <p><label for="comment-text"><strong>Leave a comment</strong> as <a href="/fan/${user.fanName}">${user.fanName}</a></label></p>
+                <p><textarea id="comment-text" name="body" rows="4" maxlength="${LIMITS.comment}" required>${commentDraft || ''}</textarea></p>
+                <p><button class="btn btn--primary" type="submit">Post comment</button> <span class="small muted">Plain text. Be the fan you would want in row 3.</span></p>
               </form>`
-            : html`<p><a href="${loginUrl(c)}">Sign in</a> to comment.</p>`}
+            : html`<div class="comment-form">
+                <p><a class="btn" href="${loginUrl(c)}">Sign in to comment</a> <span class="small muted">Superfans only.</span></p>
+              </div>`}
       </section>`,
+    side: html`
+      ${extended(`${band.name} is in your extended network`)}
+      ${canEdit ? adminBox(band, html`<li><a href="${url}/edit">Edit this entry</a></li>`) : ''}
+      ${detailsBox(band)}
+      ${isDraft
+        ? ''
+        : box(
+            'Neighbouring shows',
+            html`<ul class="plainlist">
+              ${neighbour('newer', neighbours.newer, 'This is the newest show.')}
+              ${neighbour('older', neighbours.older, 'This is the oldest show.')}
+            </ul>`,
+          )}
+      ${archiveBox(band, years, entry.showDate.slice(0, 4))}`,
   });
 }
 
-/* ---------- writing ---------- */
+/* ========== writing ========== */
 
 export function editorPage(c, { band, entry, values, errors, saved }) {
   const isNew = !entry;
   const isPublished = entry?.status === 'published';
-  const action = isNew ? `/${band.slug}/new` : `/${band.slug}/${entry.slug}/edit`;
+  const url = isNew ? '' : `/${band.slug}/${entry.slug}`;
   return layout(c, {
-    title: isNew ? `New entry · ${band.name}` : `Edit: ${entry.title}`,
+    title: isNew ? `New entry — ${band.name}` : `Edit: ${entry.title}`,
     pageClass: 'page-editor',
-    hue: bandHue(band.slug),
-    scripts: html`<script src="/static/js/editor.js" defer></script>`,
-    content: html`
-      <section class="box">
-        <p class="crumbs"><a href="/${band.slug}/">← ${band.name}</a> · <a href="/${band.slug}/drafts">drafts</a></p>
-        <h1>${isNew ? 'New entry' : isPublished ? 'Edit published entry' : 'Edit draft'}</h1>
-        ${saved ? html`<p class="notice" role="status">Draft saved. <a href="/${band.slug}/${entry.slug}">Preview it</a></p>` : ''}
-        ${isPublished ? html`<p class="hint">This entry is live. Updating it keeps the old version in its public <a href="/${band.slug}/${entry.slug}/history">history</a>.</p>` : ''}
-        <form method="post" action="${action}" class="form editor">
-          ${field({ name: 'showDate', label: 'Show date', type: 'date', value: values.showDate, error: errors.showDate, required: true, hint: 'The date of the show. You always set this yourself; nothing is time-stamped.' })}
-          ${field({ name: 'title', label: 'Title', value: values.title, error: errors.title, required: true, attrs: { maxlength: LIMITS.title } })}
-          <div class="field-row">
-            ${field({ name: 'venue', label: 'Venue', value: values.venue, error: errors.venue, attrs: { maxlength: LIMITS.venue } })}
-            ${field({ name: 'city', label: 'City', value: values.city, error: errors.city, attrs: { maxlength: LIMITS.city } })}
-          </div>
-          ${field({ name: 'setlist', label: 'Setlist', type: 'textarea', value: values.setlist, error: errors.setlist, hint: 'One song per line. End a line with a colon (“Encore:”) to make it a label.', attrs: { rows: 10, maxlength: LIMITS.setlist } })}
-          <div class="editor-banter">
-            <div class="toolbar" role="toolbar" aria-label="Formatting" data-toolbar-for="f-body">
+    hue: hueOf(band.slug),
+    banner: bandBanner(band),
+    strip: bandCrumbs(band, { label: isNew ? 'new entry' : 'edit' }),
+    main: html`
+      <h1 class="pagehead">${isNew ? 'New entry' : isPublished ? 'Edit entry' : 'Edit draft'} <small>&mdash; one show, one entry</small></h1>
+      ${saved ? html`<p class="notice notice--ok">Draft saved. Nobody can see it until you publish. <a href="${url}">Preview it</a>.</p>` : ''}
+
+      <form class="form form--wide editor" method="post" action="${isNew ? `/${band.slug}/new` : `${url}/edit`}" data-md-editor data-md-preview-url="/api/preview">
+        <div class="editor__row">
+          ${field({ name: 'showDate', label: 'Show date', type: 'date', value: values.showDate, error: errors.showDate, required: true, stack: true, hint: 'The night you played, not today. Always pick it yourself.' })}
+          ${field({ name: 'venue', label: 'Venue', value: values.venue, error: errors.venue, stack: true, attrs: { maxlength: LIMITS.venue } })}
+          ${field({ name: 'city', label: 'City', value: values.city, error: errors.city, stack: true, attrs: { maxlength: LIMITS.city } })}
+        </div>
+
+        ${field({ name: 'title', label: 'Title', value: values.title, error: errors.title, required: true, stack: true, attrs: { maxlength: LIMITS.title } })}
+
+        ${field({
+          name: 'setlist', label: 'Setlist', type: 'textarea', value: values.setlist, error: errors.setlist, stack: true, controlClass: 'mono',
+          hint: html`One song per line, in the order you played them. A line of just <code>---</code> makes an encore break; a line ending in a colon (<code>Second set:</code>) makes a labelled one.`,
+          attrs: { rows: 8, maxlength: LIMITS.setlist },
+        })}
+
+        <div class="editor__panes">
+          <div class="editor__pane">
+            <label class="field__label" for="f-body">Banter <span class="muted small">(Markdown)</span></label>
+            <div class="toolbar" role="toolbar" aria-label="Formatting" aria-controls="f-body">
               <button type="button" data-md="bold" title="Bold"><b>B</b></button>
               <button type="button" data-md="italic" title="Italic"><i>I</i></button>
-              <button type="button" data-md="quote" title="Quote">“ ”</button>
-              <button type="button" data-md="list" title="List">• list</button>
-              <button type="button" data-md="link" title="Link">link</button>
+              <button type="button" data-md="link" title="Link"><u>link</u></button>
+              <span class="toolbar__sep" aria-hidden="true"></span>
+              <button type="button" data-md="quote" title="Quote (something said into a mic)">&ldquo;&rdquo;</button>
+              <button type="button" data-md="ul" title="Bulleted list">&bull; list</button>
+              <button type="button" data-md="ol" title="Numbered list">1. list</button>
+              <button type="button" data-md="heading" title="Heading">H</button>
+              <span class="toolbar__help">Markdown: <code>**bold**</code> <code>*italic*</code> <code>&gt; quote</code></span>
             </div>
-            ${field({ name: 'body', label: 'Banter', type: 'textarea', value: values.body, error: errors.body, hint: 'Markdown: **bold**, *italic*, > quote, - list, [text](https://link).', attrs: { rows: 14, maxlength: LIMITS.body, 'data-preview-source': true } })}
-            <div class="preview">
-              <h3>Preview</h3>
-              <div class="banter" data-preview aria-live="polite"><p class="hint">Start typing and the preview shows up here.</p></div>
+            <textarea class="mono" id="f-body" name="body" rows="16" maxlength="${LIMITS.body}" data-md-input>${values.body ?? ''}</textarea>
+            ${errors.body ? html`<p class="field__error">${errors.body}</p>` : ''}
+          </div>
+          <div class="editor__pane">
+            <p class="preview__label">Live preview</p>
+            <div class="preview banter" data-md-preview aria-live="polite">
+              <p class="preview__empty">The preview needs JavaScript. Without it, <em>Save draft</em> and open the draft to see how your banter renders.</p>
             </div>
           </div>
-          <p class="form-actions">
-            ${isPublished
-              ? html`<button type="submit" name="action" value="publish" class="button">Update</button>
-                  <button type="submit" name="action" value="unpublish" class="button button-alt">Unpublish (back to draft)</button>`
-              : html`<button type="submit" name="action" value="save" class="button button-alt">Save draft</button>
-                  <button type="submit" name="action" value="publish" class="button">Publish</button>`}
-          </p>
-        </form>
-        ${!isNew && !isPublished && entry.version === 0
-          ? html`<form method="post" action="/${band.slug}/${entry.slug}/delete" class="form-danger">
-              <button type="submit" class="linkish">Delete this draft</button>
-            </form>`
-          : ''}
-      </section>`,
+        </div>
+
+        ${isPublished
+          ? html`<p class="form__actions">
+              <button class="btn btn--primary" type="submit" name="action" value="publish">Update</button>
+              <button class="btn" type="submit" name="action" value="unpublish">Unpublish</button>
+              <a href="${url}">Cancel</a>
+              <span class="small muted">Updating keeps the old version in the <a href="${url}/history">history</a>.</span>
+            </p>`
+          : html`<p class="form__actions">
+              <button class="btn" type="submit" name="action" value="save">Save draft</button>
+              <button class="btn btn--primary" type="submit" name="action" value="publish">Publish</button>
+              <a href="/${band.slug}/drafts">Cancel</a>
+            </p>`}
+      </form>`,
   });
 }
 
 export function draftsPage(c, { band, drafts }) {
   return layout(c, {
-    title: `Drafts · ${band.name}`,
+    title: `Drafts — ${band.name}`,
     pageClass: 'page-drafts',
-    hue: bandHue(band.slug),
-    content: html`
-      <section class="box">
-        <p class="crumbs"><a href="/${band.slug}/">← ${band.name}</a></p>
-        <h1>Drafts</h1>
-        <p><a class="button" href="/${band.slug}/new">New entry</a></p>
-        ${drafts.length
-          ? html`<table class="data">
-              <thead><tr><th>Show date</th><th>Title</th><th>Last saved</th><th></th></tr></thead>
+    hue: hueOf(band.slug),
+    banner: bandBanner(band),
+    strip: bandCrumbs(band, { label: 'drafts' }),
+    main: html`
+      <h1 class="pagehead">Drafts <small>&mdash; only band admins can see these</small></h1>
+      ${drafts.length
+        ? html`<div class="tablewrap">
+            <table class="datatable">
+              <thead>
+                <tr><th scope="col">Show date</th><th scope="col">Title</th><th scope="col">Venue</th><th scope="col">Last saved</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
+              </thead>
               <tbody>
-                ${drafts.map(
-                  (d) => html`<tr>
-                    <td>${shortDate(d.showDate)}</td>
-                    <td><a href="/${band.slug}/${d.slug}/edit">${d.title}</a>${d.version > 0 ? html` <span class="tag">unpublished</span>` : ''}</td>
-                    <td>${stamp(d.updatedAt)}</td>
-                    <td><a href="/${band.slug}/${d.slug}">preview</a></td>
-                  </tr>`,
-                )}
+                ${drafts.map((d) => {
+                  const url = `/${band.slug}/${d.slug}`;
+                  return html`<tr>
+                    <td class="nowrap"><time datetime="${d.showDate}">${shortDate(d.showDate)}</time></td>
+                    <td><a href="${url}/edit"><strong>${d.title}</strong></a> <span class="status status--draft">${d.version > 0 ? 'unpublished' : 'draft'}</span></td>
+                    <td>${[d.venue, d.city].filter(Boolean).join(', ') || dash}</td>
+                    <td class="nowrap"><time datetime="${iso(d.updatedAt)}">${stamp(d.updatedAt)}</time></td>
+                    <td class="nowrap">
+                      <a class="btn btn--small" href="${url}/edit">Edit</a>
+                      <a class="btn btn--small" href="${url}">Preview</a>
+                      ${d.version > 0
+                        ? ''
+                        : html`<form class="inline-form" method="post" action="${url}/delete"><button class="btn btn--small btn--danger" type="submit">Delete</button></form>`}
+                    </td>
+                  </tr>`;
+                })}
               </tbody>
-            </table>`
-          : html`<p class="empty">No drafts.</p>`}
-      </section>`,
+            </table>
+          </div>
+          <p><a class="btn btn--primary" href="/${band.slug}/new">New entry</a></p>`
+        : html`<p class="empty">No drafts. Everything you have written is out there. <a href="/${band.slug}/new">Start a new entry</a>.</p>`}`,
   });
 }
 
-/* ---------- version history ---------- */
+/* ========== version history ========== */
 
-export function historyPage(c, { band, entry, versions, shown, previous, changes }) {
+export function historyPage(c, { band, entry, versions, from, to, changes }) {
   const url = `/${band.slug}/${entry.slug}`;
+  const numbers = versions.map((v) => v.n).sort((a, b) => a - b);
+  const options = (selected) => numbers.map((n) => html`<option${n === selected ? raw(' selected') : ''}>${n}</option>`);
   return layout(c, {
     title: `History: ${entry.title}`,
     pageClass: 'page-history',
-    hue: bandHue(band.slug),
-    content: html`
-      <section class="box">
-        <p class="crumbs"><a href="${url}">← ${entry.title}</a> · <a href="/${band.slug}/">${band.name}</a></p>
-        <h1>Version history</h1>
-        <p>Every published version of this entry is kept. Nothing is quietly rewritten.</p>
-        <table class="data versions">
-          <thead><tr><th>Version</th><th>Saved</th><th>By</th><th></th></tr></thead>
+    hue: hueOf(band.slug),
+    banner: bandBanner(band),
+    strip: bandCrumbs(band, { label: entry.showDate, href: url }, { label: 'history' }),
+    main: html`
+      <h1 class="pagehead">Version history <small>&mdash; <a href="${url}">${entry.title}</a></small></h1>
+      <p>Every published version of an entry is kept, and anyone can compare them. Nothing is quietly rewritten.</p>
+      <div class="tablewrap">
+        <table class="datatable">
+          <thead>
+            <tr><th scope="col" class="num">Version</th><th scope="col">Saved</th><th scope="col">By</th><th scope="col"><span class="visually-hidden">Compare</span></th></tr>
+          </thead>
           <tbody>
             ${versions.map(
-              (v) => html`<tr${v.n === shown.n ? raw(' class="is-current" aria-current="true"') : ''}>
-                <td><a href="${url}/history?v=${v.n}">v${v.n}</a>${v.n === entry.version ? ' (current)' : ''}</td>
-                <td>${stamp(v.savedAt)}</td>
+              (v) => html`<tr>
+                <td class="num">${v.n}${v.n === entry.version ? html` <span class="status status--approved">current</span>` : ''}</td>
+                <td><time datetime="${iso(v.savedAt)}">${stamp(v.savedAt)}</time></td>
                 <td>${v.savedByName || band.name}</td>
-                <td><a href="${url}/history?v=${v.n}">${v.n > 1 ? `what changed in v${v.n}` : 'original'}</a></td>
+                <td>${v.n > 1 ? html`<a href="${url}/history?from=${v.n - 1}&amp;to=${v.n}">compare with ${v.n - 1}</a>` : html`<span class="muted">first published</span>`}</td>
               </tr>`,
             )}
           </tbody>
         </table>
-      </section>
+      </div>
 
       ${changes
-        ? html`<section class="box diff">
-            <h2>What changed from v${previous.n} to v${shown.n}</h2>
+        ? html`
+            <form class="compare" method="get" action="${url}/history">
+              <label for="from">Compare version</label>
+              <select id="from" name="from">${options(from.n)}</select>
+              <label for="to">with</label>
+              <select id="to" name="to">${options(to.n)}</select>
+              <button class="btn btn--small" type="submit">Compare</button>
+            </form>
+
+            <h2 class="subhead">Changes from version ${from.n} to version ${to.n}</h2>
             ${changes.length
               ? changes.map(
                   (change) => html`
-                    <h3>${change.label}</h3>
-                    <div class="diff-lines">
+                    <div class="diff" role="group" aria-label="${change.label}">
+                      <h3 class="diff__field">${change.label}</h3>
                       ${change.lines.map((line) =>
                         line.kind === 'add'
-                          ? html`<ins class="diff-line">${line.text || ' '}</ins>`
+                          ? html`<ins class="diff__line">${line.text}</ins>`
                           : line.kind === 'del'
-                            ? html`<del class="diff-line">${line.text || ' '}</del>`
-                            : html`<span class="diff-line">${line.text || ' '}</span>`,
+                            ? html`<del class="diff__line">${line.text}</del>`
+                            : line.kind === 'skip'
+                              ? html`<span class="diff__skip">&hellip; ${plural(line.count, 'unchanged line')} &hellip;</span>`
+                              : html`<span class="diff__line">${line.text}</span>`,
                       )}
                     </div>`,
                 )
-              : html`<p class="empty">No differences.</p>`}
-          </section>`
-        : ''}
+              : html`<p class="empty">No differences between those two.</p>`}`
+        : html`<p class="empty">This entry has only been published once. No edits to compare.</p>`}
 
-      <article class="box entry entry-old">
-        <h2>Version ${shown.n} as published</h2>
-        <p class="entry-date"><time datetime="${shown.showDate}">${longDate(shown.showDate)}</time></p>
-        <h3 class="entry-title">${shown.title}</h3>
-        ${where(shown) ? html`<p class="entry-where">${where(shown)}</p>` : ''}
-        ${setlistHtml(shown.setlist)}
-        ${shown.body ? html`<section class="banter">${raw(renderBanter(shown.body))}</section>` : ''}
-      </article>`,
+      <p><a href="${url}">&laquo; Back to the entry</a></p>`,
   });
 }

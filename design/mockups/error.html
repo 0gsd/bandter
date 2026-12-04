@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Not found — bandter.org</title>
+<link rel="stylesheet" href="../../public/css/bandter.css">
+<link rel="icon" type="image/svg+xml" href="../../public/img/bandter-favicon.svg">
+<link rel="alternate icon" type="image/png" href="../../public/img/bandter-favicon.png">
+</head>
+<body class="site-main page-error">
+<a class="skip-link" href="#content">Skip to content</a>
+
+<div class="navstrip">
+  <a class="navstrip__logo" href="home.html"><img src="../../public/img/bandter-logo.svg" alt="bandter" width="128" height="32"></a>
+  <ul class="navstrip__links">
+    <li><a href="bands.html">all bands</a></li>
+    <li><a href="bestof.html">best of</a></li>
+    <li><a href="band.html" title="A random band">next blog &raquo;</a></li>
+  </ul>
+  <ul class="navstrip__user">
+    <li><a href="login.html">sign in</a></li>
+  </ul>
+</div>
+
+<div class="wrap">
+  <header class="banner banner--site">
+    <p class="banner__logo"><a href="home.html"><img src="../../public/img/bandter-logo.svg" alt="bandter" width="440" height="110"></a></p>
+    <p class="banner__tagline">A tree of blogs. Bands write down <b>what they played</b> and <b>what they said</b>, one show at a time. You clap. The amp goes to 11.</p>
+  </header>
+
+  <nav class="strip tabs" aria-label="Site">
+    <ul>
+      <li><a href="home.html">Home</a></li>
+      <li><a href="bands.html">All bands</a></li>
+      <li><a href="bestof.html">Best of</a></li>
+      <li class="tabs__cta"><a href="register.html">Register your band</a></li>
+    </ul>
+  </nav>
+
+  <div class="cols cols--full">
+    <main id="content" class="col-main">
+<!-- ============ 404 ============ -->
+      <p class="mock-note">state: 404 not found</p>
+      <div class="errorpage">
+        <p class="errorpage__code" data-text="404" data-glitch>404</p>
+        <h1 class="errorpage__title">This page was lost in compression.</h1>
+        <p class="errorpage__text">The band you are looking for may have moved, broken up, changed its name twice, or never existed. It happens to the best of them.</p>
+        <p class="errorpage__tech">GET /kgww/ &rarr; 404 Not Found</p>
+        <p><a class="btn btn--primary" href="home.html">Back to the tree</a> <a class="btn" href="bands.html">All bands</a></p>
+      </div>
+
+      <hr>
+
+      <!-- ============ band pending approval ============ -->
+      <p class="mock-note">state: band pending approval</p>
+      <div class="errorpage">
+        <p class="errorpage__code" data-text="soon" data-glitch>soon</p>
+        <h1 class="errorpage__title">This band is pending approval.</h1>
+        <p class="errorpage__text"><code>bandter.org/relaminated/</code> has been requested and a human is having a look. Nothing to see yet. Check back after soundcheck.</p>
+        <p class="errorpage__tech">status: <span class="status status--pending">pending</span></p>
+        <p><a class="btn btn--primary" href="home.html">Back to the tree</a></p>
+      </div>
+
+      <hr>
+
+      <!-- ============ generic error ============ -->
+      <p class="mock-note">state: generic error (500, 403, &hellip;)</p>
+      <div class="errorpage">
+        <p class="errorpage__code" data-text="500" data-glitch>500</p>
+        <h1 class="errorpage__title">We blew a fuse.</h1>
+        <p class="errorpage__text">Something broke on our side. It is not you, and your claps are safe. Try again in a minute.</p>
+        <p class="errorpage__tech">500 Internal Server Error</p>
+        <p><a class="btn btn--primary" href="home.html">Back to the tree</a></p>
+      </div>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <p class="linkfarm"><b>Related searches:</b>
+      <a href="bands.html">Free Setlists</a>
+      <a href="bestof.html">Top Rated Banter</a>
+      <a href="register.html">Register Band Online</a>
+      <a href="band.html">Random Blog</a>
+      <a href="login.html">Sign In Free</a>
+    </p>
+    <p class="badges">
+      <img src="../../public/img/88x31/bandter-now.png" width="88" height="31" alt="bandter now!">
+      <img src="../../public/img/88x31/clap-enabled.png" width="88" height="31" alt="Clap enabled">
+      <img src="../../public/img/88x31/best-viewed-at-11.png" width="88" height="31" alt="Best viewed at eleven">
+      <img src="../../public/img/88x31/valid-banter.png" width="88" height="31" alt="Valid banter 1.0">
+      <img src="../../public/img/88x31/made-with-setlists.png" width="88" height="31" alt="Made with setlists">
+      <img src="../../public/img/88x31/tree-of-blogs.png" width="88" height="31" alt="Tree of blogs">
+    </p>
+    <p class="footer__legal">bandter.org &mdash; a tree of blogs. Not affiliated with any social network you are thinking of. Entries belong to the bands who wrote them.</p>
+  </footer>
+</div>
+
+<script src="../../public/js/glitch.js" defer></script>
+</body>
+</html>

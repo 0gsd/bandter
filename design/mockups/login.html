@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in — login.bandter.org</title>
+<link rel="stylesheet" href="../../public/css/bandter.css">
+<link rel="icon" type="image/svg+xml" href="../../public/img/bandter-favicon.svg">
+<link rel="alternate icon" type="image/png" href="../../public/img/bandter-favicon.png">
+</head>
+<body class="site-login page-login">
+<main id="content" class="gateway">
+  <p class="gateway__brand"><a href="home.html"><img src="../../public/img/bandter-logo.svg" alt="bandter" width="320" height="80"></a><span class="gateway__site">login</span></p>
+  <p class="gateway__slogan">The #1 Source for Signing In to bandter on the Web!</p>
+
+  <!-- ============ state 1: asking to sign in ============ -->
+  <p class="mock-note">state: sign in</p>
+  <div class="gateway__box">
+    <h1>You are being redirected&hellip;</h1>
+    <p>To clap or comment, bandter needs to know which superfan you are.<br>You will go back to:</p>
+    <p><span class="gateway__dest">bandter.org/kgw/2026-11-21-we-played-the-bridge-twice</span></p>
+    <form method="post" action="/auth/google">
+      <input type="hidden" name="return_to" value="https://bandter.org/kgw/2026-11-21-we-played-the-bridge-twice">
+      <button class="btn btn--google" type="submit">Sign in with Google</button>
+    </form>
+    <div class="progress" aria-hidden="true"><span></span></div>
+    <p class="gateway__small">We only keep your e-mail address, to know it is you. It is never shown. You pick a fan name after.</p>
+  </div>
+
+  <!-- ============ state 2: signed in, bouncing back ============ -->
+  <p class="mock-note">state: signed in, redirecting back</p>
+  <div class="gateway__box">
+    <h1>Welcome back, dana_from_row_3!</h1>
+    <p>You are now being redirected to:</p>
+    <p><span class="gateway__dest">bandter.org/kgw/2026-11-21-we-played-the-bridge-twice</span></p>
+    <div class="progress" aria-hidden="true"><span></span></div>
+    <p class="gateway__small">If your browser does not redirect you within 5 seconds, <a href="post.html">click here</a>.</p>
+  </div>
+
+  <!-- ============ state 3: something went wrong ============ -->
+  <p class="mock-note">state: sign-in failed</p>
+  <div class="gateway__box">
+    <h1>You are not being redirected.</h1>
+    <p class="notice notice--err" style="text-align:left">Google did not sign you in (you may have pressed Cancel). Nothing was saved.</p>
+    <p><a class="btn btn--google" href="login.html">Try again</a></p>
+    <p class="gateway__small">Or go <a href="home.html">back to bandter.org</a> and keep reading. You only need to sign in to clap or comment.</p>
+  </div>
+
+  <p class="linkfarm"><b>Related searches:</b>
+    <a href="bands.html">Free Setlists</a>
+    <a href="bestof.html">Top Rated Banter</a>
+    <a href="register.html">Register Band Online</a>
+    <a href="band.html">Random Blog</a>
+    <a href="home.html">Back to bandter.org</a>
+  </p>
+  <p class="gateway__legal">login.bandter.org is the real sign-in page for bandter.org, even though it looks like this.<br>Not affiliated with any social network you are thinking of.</p>
+</main>
+<script src="../../public/js/glitch.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,102 @@
+<!--
+title: Register your band — bandter.org
+site: main
+page: register
+user: fan
+banner: site
+tab: register
+cols: side
+-->
+      <h1 class="pagehead">Register your band</h1>
+      <p class="lede">Claim a branch of the tree. Only the two starred fields are required &mdash; but a human approves every band, and <strong>the more you tell us, the faster that goes</strong>.</p>
+
+      <p class="notice notice--err">That address is taken: <code>bandter.org/kgw/</code> already belongs to a band. Try another slug.</p>
+
+      <form class="form" method="post" action="/register">
+        <p class="form__legend"><span style="color:var(--err)">*</span> required</p>
+
+        <div class="field field--required">
+          <label class="field__label" for="name">Band name</label>
+          <input type="text" id="name" name="name" maxlength="120" required data-slug-source>
+        </div>
+
+        <div class="field field--required">
+          <label class="field__label" for="slug">Preferred slug</label>
+          <div class="slugfield">
+            <span class="slugfield__pre">bandter.org/</span>
+            <input type="text" id="slug" name="slug" maxlength="40" pattern="[a-z0-9][a-z0-9-]*" required aria-describedby="slug-hint slug-error" aria-invalid="true" value="kgw" data-slug-input>
+            <span class="slugfield__post">/</span>
+          </div>
+          <p class="field__error" id="slug-error">Already taken.</p>
+          <p class="field__hint" id="slug-hint">Lowercase letters, numbers and dashes. This is your address forever, so choose like it is a tattoo.</p>
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="bandcamp_url">Bandcamp URL</label>
+          <input type="url" id="bandcamp_url" name="bandcamp_url" placeholder="https://yourband.bandcamp.com/">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="website_url">Website URL</label>
+          <input type="url" id="website_url" name="website_url" placeholder="https://">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="formed">Formation date</label>
+          <input type="date" id="formed" name="formed">
+          <p class="field__hint">Roughly is fine.</p>
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="locality">Current locality</label>
+          <input type="text" id="locality" name="locality" maxlength="120" placeholder="City, State / Country">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="member_count">Number of members</label>
+          <input type="number" id="member_count" name="member_count" min="1" max="99" inputmode="numeric">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="member_names">Member names</label>
+          <textarea id="member_names" name="member_names" rows="4"></textarea>
+          <p class="field__hint">One per line.</p>
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="admin_emails">Additional band-admin e-mail addresses</label>
+          <textarea id="admin_emails" name="admin_emails" rows="3"></textarea>
+          <p class="field__hint">One per line. These people can also write and edit entries once they sign in with that Google account. You are already an admin.</p>
+        </div>
+
+        <p class="form__actions">
+          <button class="btn btn--primary btn--big" type="submit">Request my branch</button>
+        </p>
+      </form>
+
+      <!-- ============ after submitting ============ -->
+      <p class="mock-note">state: submitted, pending approval</p>
+      <div class="notice notice--pending">
+        <p><strong>Thanks &mdash; your request is in the queue.</strong></p>
+        <p><code>bandter.org/laminatedmom/</code> is reserved for <strong>Laminated Mom</strong> while a human takes a look. You will see it under <a href="me.html">your stuff</a> the moment it is approved. Nothing else to do.</p>
+      </div>
+<!--side-->
+      <section class="box">
+        <h2 class="box__head">How this works</h2>
+        <div class="box__body">
+          <ol>
+            <li>You ask for a branch.</li>
+            <li>A human checks you are a band and not a mattress store.</li>
+            <li>You write down your setlists and what you said between songs.</li>
+            <li>Superfans clap. Up to 11.</li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="box">
+        <h2 class="box__head">Faster approval</h2>
+        <div class="box__body">
+          <p>A Bandcamp or website link is the single quickest way to prove you exist.</p>
+          <p class="small muted">Signed in as <a href="fan.html">dana_from_row_3</a>. You will be this band&rsquo;s first admin.</p>
+        </div>
+      </section>

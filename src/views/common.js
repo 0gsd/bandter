@@ -3,6 +3,9 @@
 // Views are plain functions that return HTML built with Hono's `html` tag,
 // which escapes every interpolated value. Use `raw()` only for HTML we made
 // ourselves (rendered, sanitized Markdown).
+//
+// The markup follows the contract in design/README.md; the look lives
+// entirely in public/css/bandter.css.
 
 import { html, raw } from 'hono/html';
 import { siteUrl } from '../config.js';
@@ -16,156 +19,219 @@ export function hereUrl(c) {
   return siteUrl(c.get('site'), url.pathname + url.search);
 }
 
-/** A stable 0–359 hue from a band slug, so every blog gets its own tint. */
-export function bandHue(slug) {
+/** A stable 0–359 hue from any string, so each band and fan gets its own tint. */
+export function hueOf(text) {
   let h = 0;
-  for (const ch of String(slug)) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  for (const ch of String(text)) h = (h * 31 + ch.charCodeAt(0)) % 360;
   return h;
-}
-
-const SITE_TAGLINES = {
-  main: 'a tree of blogs for setlists & stage banter',
-  login: 'you are being redirected',
-  admin: 'control panel',
-  bestof: 'the top 1% of bandter, by claps',
-};
-
-function nav(c) {
-  const user = c.get('user');
-  const site = c.get('site');
-  const link = (toSite, path, label) =>
-    html`<a href="${siteUrl(toSite, path)}"${toSite === site && path === '/' ? raw(' aria-current="true"') : ''}>${label}</a>`;
-  return html`
-    <nav class="navbar" aria-label="bandter">
-      <div class="navbar-links">
-        ${link('main', '/', 'home')}
-        ${link('main', '/bands', 'bands')}
-        ${link('bestof', '/', 'best of')}
-        ${link('main', '/register', 'register your band')}
-        ${user?.isAdmin ? link('admin', '/', 'admin') : ''}
-      </div>
-      <div class="navbar-user">
-        ${user
-          ? html`<span class="navbar-hello">hi, <a href="${siteUrl('main', '/me')}">${user.fanName}</a></span>
-              <form method="post" action="${siteUrl('login', '/logout')}" class="inline-form">
-                <input type="hidden" name="next" value="${hereUrl(c)}">
-                <button type="submit" class="linkish">sign out</button>
-              </form>`
-          : html`<a href="${loginUrl(c)}">sign in</a>`}
-      </div>
-    </nav>`;
-}
-
-/**
- * The full page.
- * @param {object} page
- * @param {string} page.title        goes in <title> (the site name is appended)
- * @param {unknown} page.content     the page body
- * @param {string} [page.pageClass]  extra class on <body>, e.g. "page-entry"
- * @param {number} [page.hue]        per-band accent hue (see bandHue)
- * @param {unknown} [page.head]      extra <head> markup (feeds, etc.)
- * @param {unknown} [page.scripts]   extra <script> tags for the end of <body>
- */
-export function layout(c, { title, content, pageClass = '', hue, head = '', scripts = '' }) {
-  const site = c.get('site');
-  return html`<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${title} · bandter</title>
-  <link rel="stylesheet" href="/static/css/bandter.css">
-  <link rel="icon" type="image/svg+xml" href="/static/img/bandter-favicon.svg">
-  <link rel="alternate icon" type="image/png" href="/static/img/bandter-favicon.png">
-  ${head}
-</head>
-<body class="site-${site} ${pageClass}"${hue === undefined ? '' : raw(` style="--band-hue: ${Number(hue)}"`)}>
-  ${nav(c)}
-  <header class="masthead">
-    <a class="masthead-logo" href="${siteUrl(site, '/')}">
-      <img src="/static/img/bandter-logo.svg" alt="bandter.org" width="288" height="72">
-      ${site === 'main' ? '' : html`<span class="masthead-site">${site}</span>`}
-    </a>
-    <p class="masthead-tagline">${SITE_TAGLINES[site]}</p>
-  </header>
-  <main class="page">
-    ${content}
-  </main>
-  <footer class="footer">
-    <p>
-      <a href="${siteUrl('main', '/')}">bandter.org</a> ·
-      <a href="${siteUrl('main', '/bands')}">all bands</a> ·
-      <a href="${siteUrl('bestof', '/')}">best of</a> ·
-      <a href="${siteUrl('main', '/register')}">register your band</a> ·
-      <a href="https://github.com/0gsd/bandter">source</a>
-    </p>
-  </footer>
-  <script src="/static/js/glitch.js" defer></script>
-  ${scripts}
-</body>
-</html>`;
-}
-
-const ERRORS = {
-  403: ['403 — not for you', 'You’re signed in, but this page belongs to somebody else.'],
-  404: ['404 — no such page', 'Nothing lives at this address. It may have moved, or never existed.'],
-  410: ['This blog is offline', 'This band’s blog has been suspended.'],
-  500: ['500 — feedback loop', 'Something broke on our end. Try again in a moment.'],
-};
-
-/** Error and "nothing here" pages. `kind` picks a special message. */
-export function errorPage(c, { status = 404, kind, slug } = {}) {
-  let [title, message] = ERRORS[status] || ERRORS[500];
-  if (kind === 'pending') {
-    title = 'Pending approval';
-    message = `bandter.org/${slug}/ has been requested and is waiting for approval. Check back soon.`;
-  }
-  return layout(c, {
-    title,
-    pageClass: 'page-error',
-    content: html`
-      <section class="box error-box">
-        <h1>${title}</h1>
-        <p>${message}</p>
-        <p><a href="${siteUrl('main', '/')}">← back to bandter.org</a></p>
-      </section>`,
-  });
-}
-
-/* ---------- form helpers ---------- */
-
-/**
- * A labelled form field.
- * @param {object} f
- * @param {string} f.name
- * @param {string} f.label
- * @param {'text'|'date'|'url'|'number'|'textarea'} [f.type]
- * @param {unknown} [f.value]
- * @param {string} [f.error]
- * @param {string} [f.hint]
- * @param {boolean} [f.required]
- * @param {Record<string, string|number|boolean>} [f.attrs]  extra attributes for the control
- */
-export function field({ name, label, type = 'text', value = '', error, hint, required = false, attrs = {} }) {
-  const id = `f-${name}`;
-  const extra = Object.entries(attrs)
-    .filter(([, v]) => v !== false && v !== undefined && v !== null)
-    .map(([k, v]) => (v === true ? html` ${k}` : html` ${k}="${v}"`));
-  const shown = Array.isArray(value) ? value.join('\n') : value ?? '';
-  const control =
-    type === 'textarea'
-      ? html`<textarea id="${id}" name="${name}"${required ? raw(' required') : ''}${extra}>${shown}</textarea>`
-      : html`<input id="${id}" name="${name}" type="${type}" value="${shown}"${required ? raw(' required') : ''}${extra}>`;
-  return html`
-    <div class="field${error ? ' field-error' : ''}">
-      <label for="${id}">${label}${required ? html` <span class="req" title="required">*</span>` : ''}</label>
-      ${control}
-      ${hint ? html`<p class="hint">${hint}</p>` : ''}
-      ${error ? html`<p class="error" role="alert">${error}</p>` : ''}
-    </div>`;
 }
 
 /** "3 claps", "1 comment" */
 export function plural(n, one, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`;
+}
+
+/* ---------- small components ---------- */
+
+/** The letter-in-a-square stand-in for a profile picture. */
+export function avatar(name, { small = false } = {}) {
+  const letter = (String(name).match(/[a-z0-9]/i)?.[0] || '?').toUpperCase();
+  return html`<span class="avatar${small ? ' avatar--sm' : ''}" style="--hue: ${hueOf(name)}" aria-hidden="true">${letter}</span>`;
+}
+
+/** A mechanical counter. Screen readers get the plain number. */
+export function odometer(n, digits = 5) {
+  const text = String(Math.max(0, n)).padStart(digits, '0');
+  return html`<span class="odometer" aria-hidden="true">${[...text].map((d) => html`<i>${d}</i>`)}</span><span class="visually-hidden">${n.toLocaleString('en-US')}</span>`;
+}
+
+/** A sidebar/content box with a title bar. `kind` adds a modifier: cta, admin, details. */
+export function box(title, body, kind = '') {
+  return html`
+    <section class="box${kind ? ` box--${kind}` : ''}">
+      <h2 class="box__head">${title}</h2>
+      <div class="box__body">${body}</div>
+    </section>`;
+}
+
+/** Breadcrumb strip under the banner. `items` is [{ label, href? }]; the last is the current page. */
+export function crumbs(items, { band = false } = {}) {
+  return html`
+    <nav class="strip${band ? ' strip--band' : ''} crumbs" aria-label="You are here">
+      <ul>
+        ${items.map((item, i) =>
+          i === items.length - 1 || !item.href
+            ? html`<li><span aria-current="page">${item.label}</span></li>`
+            : html`<li><a href="${item.href}">${item.label}</a></li>`,
+        )}
+      </ul>
+    </nav>`;
+}
+
+/* ---------- page chrome ---------- */
+
+function navstrip(c) {
+  const user = c.get('user');
+  const site = c.get('site');
+  const main = (path) => siteUrl('main', path);
+  return html`
+    <div class="navstrip">
+      <a class="navstrip__logo" href="${main('/')}"><img src="/static/img/bandter-logo.svg" alt="bandter" width="128" height="32"></a>
+      ${site === 'main' ? '' : html`<span class="navstrip__site">${site === 'bestof' ? 'best of' : site}</span>`}
+      <ul class="navstrip__links">
+        <li><a href="${main('/bands')}">all bands</a></li>
+        <li><a href="${siteUrl('bestof', '/')}">best of</a></li>
+        <li><a href="${main('/random')}" title="A random band">next blog &raquo;</a></li>
+      </ul>
+      <ul class="navstrip__user">
+        ${user
+          ? html`
+              <li>hi, <a href="${main(`/fan/${user.fanName}`)}">${user.fanName}</a></li>
+              <li><a href="${main('/me')}">your stuff</a></li>
+              ${user.isAdmin ? html`<li><a href="${siteUrl('admin', '/')}">admin</a></li>` : ''}
+              <li>
+                <form class="inline-form" method="post" action="${siteUrl('login', '/logout')}">
+                  <input type="hidden" name="next" value="${hereUrl(c)}">
+                  <button class="linkbtn" type="submit">sign out</button>
+                </form>
+              </li>`
+          : html`<li><a href="${loginUrl(c)}">sign in</a></li>`}
+      </ul>
+    </div>`;
+}
+
+/** The big banner on bandter's own pages (front page, directory, forms). */
+export function siteBanner() {
+  return html`
+    <header class="banner banner--site">
+      <p class="banner__logo"><a href="${siteUrl('main', '/')}"><img src="/static/img/bandter-logo.svg" alt="bandter" width="440" height="110"></a></p>
+      <p class="banner__tagline">A tree of blogs. Bands write down <b>what they played</b> and <b>what they said</b>, one show at a time. You clap. The amp goes to 11.</p>
+    </header>`;
+}
+
+/** The tab strip under the site banner. `current` is 'home' | 'bands' | 'bestof' | 'register' | ''. */
+export function siteTabs(current = '') {
+  const tab = (key, href, label, cls = '') =>
+    html`<li${cls ? raw(` class="${cls}"`) : ''}><a href="${href}"${key === current ? raw(' aria-current="page"') : ''}>${label}</a></li>`;
+  return html`
+    <nav class="strip tabs" aria-label="Site">
+      <ul>
+        ${tab('home', siteUrl('main', '/'), 'Home')}
+        ${tab('bands', siteUrl('main', '/bands'), 'All bands')}
+        ${tab('bestof', siteUrl('bestof', '/'), 'Best of')}
+        ${tab('register', siteUrl('main', '/register'), 'Register your band', 'tabs__cta')}
+      </ul>
+    </nav>`;
+}
+
+function footer() {
+  const main = (path) => siteUrl('main', path);
+  const badge = (file, alt) => html`<img src="/static/img/88x31/${file}.png" width="88" height="31" alt="${alt}">`;
+  return html`
+    <footer class="footer">
+      <p class="linkfarm"><b>Related searches:</b>
+        <a href="${main('/bands')}">Free Setlists</a>
+        <a href="${siteUrl('bestof', '/')}">Top Rated Banter</a>
+        <a href="${main('/register')}">Register Band Online</a>
+        <a href="${main('/random')}">Random Blog</a>
+        <a href="${siteUrl('login', '/')}">Sign In Free</a>
+        <a href="https://github.com/0gsd/bandter">View Source</a>
+      </p>
+      <p class="badges">
+        ${badge('bandter-now', 'bandter now!')}
+        ${badge('clap-enabled', 'Clap enabled')}
+        ${badge('best-viewed-at-11', 'Best viewed at eleven')}
+        ${badge('valid-banter', 'Valid banter 1.0')}
+        ${badge('made-with-setlists', 'Made with setlists')}
+        ${badge('tree-of-blogs', 'Tree of blogs')}
+      </p>
+      <p class="footer__legal">bandter.org &mdash; a tree of blogs. Not affiliated with any social network you are thinking of. Entries belong to the bands who wrote them.</p>
+    </footer>`;
+}
+
+/**
+ * The full page.
+ * @param {object} page
+ * @param {string} page.title        goes in <title>
+ * @param {unknown} page.main        main column
+ * @param {unknown} [page.side]      sidebar; leave out for a full-width page
+ * @param {unknown} [page.banner]    banner markup (defaults to the site banner)
+ * @param {unknown} [page.strip]     tabs or breadcrumbs under the banner
+ * @param {string} [page.pageClass]  extra class on <body>, e.g. "page-entry"
+ * @param {number} [page.hue]        per-band accent hue (see hueOf)
+ * @param {unknown} [page.head]      extra <head> markup (feeds, etc.)
+ * @param {unknown} [page.scripts]   extra <script> tags for the end of <body>
+ */
+export function layout(c, { title, main, side, banner, strip, pageClass = '', hue, head = '', scripts = '' }) {
+  const site = c.get('site');
+  return html`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<link rel="stylesheet" href="/static/css/bandter.css">
+<link rel="icon" type="image/svg+xml" href="/static/img/bandter-favicon.svg">
+<link rel="alternate icon" type="image/png" href="/static/img/bandter-favicon.png">
+${head}
+</head>
+<body class="site-${site} ${pageClass}">
+<a class="skip-link" href="#content">Skip to content</a>
+${navstrip(c)}
+
+<div class="wrap"${hue === undefined ? '' : raw(` style="--band-hue: ${Number(hue)}"`)}>
+  ${banner ?? siteBanner()}
+  ${strip ?? ''}
+
+  <div class="cols${side ? '' : ' cols--full'}">
+    <main id="content" class="col-main">
+      ${main}
+    </main>
+    ${side ? html`<aside class="col-side">${side}</aside>` : ''}
+  </div>
+
+  ${footer()}
+</div>
+
+<script src="/static/js/glitch.js" defer></script>
+${scripts}
+</body>
+</html>`;
+}
+
+/* ---------- errors ---------- */
+
+// [big code, title, text]
+const ERRORS = {
+  403: ['403', 'This page is not for you.', 'You are signed in, but this bit belongs to somebody else. Band pages can only be edited by the band.'],
+  404: ['404', 'This page was lost in compression.', 'The band you are looking for may have moved, broken up, changed its name twice, or never existed. It happens to the best of them.'],
+  410: ['off', 'This blog is offline.', 'This band’s blog has been suspended. Nothing has been deleted; it just is not on stage right now.'],
+  500: ['500', 'We blew a fuse.', 'Something broke on our side. It is not you, and your claps are safe. Try again in a minute.'],
+};
+const STATUS_TEXT = { 403: 'Forbidden', 404: 'Not Found', 410: 'Gone', 500: 'Internal Server Error' };
+
+/** Error and "nothing here" pages. `kind: 'pending'` is a band waiting for approval. */
+export function errorPage(c, { status = 404, kind, slug } = {}) {
+  const pending = kind === 'pending';
+  const [code, title, text] = pending
+    ? ['soon', 'This band is pending approval.', '']
+    : ERRORS[status] || ERRORS[500];
+  const path = new URL(c.req.url).pathname;
+  return layout(c, {
+    title: `${title.replace(/\.$/, '')} — bandter.org`,
+    pageClass: 'page-error',
+    strip: siteTabs(),
+    main: html`
+      <div class="errorpage">
+        <p class="errorpage__code" data-text="${code}" data-glitch>${code}</p>
+        <h1 class="errorpage__title">${title}</h1>
+        <p class="errorpage__text">${pending
+          ? html`<code>bandter.org/${slug}/</code> has been requested and a human is having a look. Nothing to see yet. Check back after soundcheck.`
+          : text}</p>
+        <p class="errorpage__tech">${pending
+          ? html`status: <span class="status status--pending">pending</span>`
+          : html`${c.req.method} ${path} &rarr; ${status} ${STATUS_TEXT[status] || ''}`}</p>
+        <p><a class="btn btn--primary" href="${siteUrl('main', '/')}">Back to the tree</a> <a class="btn" href="${siteUrl('main', '/bands')}">All bands</a></p>
+      </div>`,
+  });
 }

@@ -29,6 +29,11 @@ export async function commentsByUser(uid, limit = 100) {
   return snap.docs.map(withId);
 }
 
+/** How many comments a fan has left. */
+export async function commentCountByUser(uid) {
+  return (await comments.where('uid', '==', uid).count().get()).data().count;
+}
+
 /** Latest comments site-wide (admin moderation). */
 export async function recentComments(limit = 50) {
   const snap = await comments.orderBy('createdAt', 'desc').limit(limit).get();

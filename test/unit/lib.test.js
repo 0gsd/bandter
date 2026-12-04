@@ -78,6 +78,11 @@ test('setlists: one song per line, colon lines are labels', () => {
     { type: 'label', text: 'Encore' },
     { type: 'song', text: 'Song C' },
   ]);
+  assert.deepEqual(parseSetlist('A\n---\nB'), [
+    { type: 'song', text: 'A' },
+    { type: 'label', text: 'encore' },
+    { type: 'song', text: 'B' },
+  ]);
   assert.deepEqual(parseSetlist(''), []);
 });
 
@@ -122,6 +127,13 @@ test('best-of size: top 1% with a floor of 11', () => {
   assert.equal(bestOfSize(1100), 11);
   assert.equal(bestOfSize(1101), 12);
   assert.equal(bestOfSize(50000), 500);
+});
+
+test('diffVersions collapses long unchanged stretches', () => {
+  const lines = Array.from({ length: 30 }, (_, i) => `line ${i}`);
+  const [change] = diffVersions({ body: lines.join('\n') }, { body: [...lines, 'new last line'].join('\n') });
+  assert.deepEqual(change.lines[0], { kind: 'skip', count: 27 });
+  assert.equal(change.lines.at(-1).kind, 'add');
 });
 
 test('diffVersions lists only changed fields, line by line', () => {
