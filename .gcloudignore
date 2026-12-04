@@ -1,0 +1,10 @@
+# What `gcloud run deploy --source .` uploads. Keep it to what the Dockerfile needs.
+.git
+.gitignore
+node_modules/
+.env*
+design/
+docs/
+test/
+tools/
+*.log

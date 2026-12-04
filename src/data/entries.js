@@ -1,0 +1,203 @@
+// Blog entries (a show's setlist and/or banter) and their version history.
+//
+//   entries/{band}.{slug}                 the current state of an entry
+//   entries/{band}.{slug}/versions/{n}    every published version, 1, 2, 3 …
+//
+// An entry's slug is fixed when it is first saved ("2005-06-11-knitting-factory")
+// so links never break, even if the date or title is edited later.
+
+import { FieldValue } from 'firebase-admin/firestore';
+import { db } from '../firebase.js';
+import { entrySlug } from '../lib/slug.js';
+import { bestOfSize } from '../lib/rank.js';
+import { listApprovedBands } from './bands.js';
+
+const entries = db.collection('entries');
+const bands = db.collection('bands');
+
+export const PER_PAGE = 10;
+
+/** The fields an author edits, and that each version snapshots. */
+export const CONTENT_FIELDS = ['showDate', 'title', 'venue', 'city', 'setlist', 'body'];
+
+export const entryId = (band, slug) => `${band}.${slug}`;
+
+const pickContent = (obj) => Object.fromEntries(CONTENT_FIELDS.map((f) => [f, obj[f] ?? '']));
+const sameContent = (a, b) => CONTENT_FIELDS.every((f) => (a[f] ?? '') === (b[f] ?? ''));
+const ALREADY_EXISTS = 6;
+
+/* ---------- reading ---------- */
+
+export async function getEntry(band, slug) {
+  const snap = await entries.doc(entryId(band, slug)).get();
+  return snap.exists ? snap.data() : null;
+}
+
+/** A band's published entries, newest show first. Optional year filter. */
+export async function listPublished(band, { page = 1, year = null } = {}) {
+  let q = entries.where('band', '==', band).where('status', '==', 'published');
+  if (year) q = q.where('showDate', '>=', `${year}-01-01`).where('showDate', '<=', `${year}-12-31`);
+  const snap = await q.orderBy('showDate', 'desc').offset((page - 1) * PER_PAGE).limit(PER_PAGE + 1).get();
+  const list = snap.docs.map((d) => d.data());
+  return { entries: list.slice(0, PER_PAGE), hasMore: list.length > PER_PAGE };
+}
+
+export async function listDrafts(band) {
+  const snap = await entries.where('band', '==', band).where('status', '==', 'draft').orderBy('showDate', 'desc').get();
+  return snap.docs.map((d) => d.data());
+}
+
+/** [{ year: '2005', count: 3 }, …] newest first, for the archive sidebar. */
+const yearsCache = new Map();
+export async function archiveYears(band) {
+  const hit = yearsCache.get(band);
+  if (hit && Date.now() - hit.at < 5 * 60_000) return hit.years;
+  const snap = await entries.where('band', '==', band).where('status', '==', 'published').select('showDate').get();
+  const counts = new Map();
+  for (const d of snap.docs) {
+    const y = String(d.get('showDate')).slice(0, 4);
+    counts.set(y, (counts.get(y) || 0) + 1);
+  }
+  const years = [...counts].map(([year, count]) => ({ year, count })).sort((a, b) => b.year.localeCompare(a.year));
+  yearsCache.set(band, { at: Date.now(), years });
+  return years;
+}
+
+/** Drop entries whose band is suspended. */
+async function onlyLiveBands(list) {
+  const live = new Set((await listApprovedBands()).map((b) => b.slug));
+  return list.filter((e) => live.has(e.band));
+}
+
+/** Latest published entries across every band (front page). */
+export async function recentEntries(limit = 12) {
+  const snap = await entries.where('status', '==', 'published').orderBy('publishedAt', 'desc').limit(limit + 10).get();
+  return (await onlyLiveBands(snap.docs.map((d) => d.data()))).slice(0, limit);
+}
+
+/** The best-of list: the top 1% of published entries by total claps. */
+export async function bestOf() {
+  const published = entries.where('status', '==', 'published');
+  const total = (await published.count().get()).data().count;
+  const size = bestOfSize(total);
+  const snap = await published.where('clapTotal', '>', 0).orderBy('clapTotal', 'desc').limit(size + 10).get();
+  const ranked = (await onlyLiveBands(snap.docs.map((d) => d.data()))).slice(0, size);
+  return { entries: ranked, totalPublished: total };
+}
+
+export async function listVersions(entry) {
+  const snap = await entries.doc(entryId(entry.band, entry.slug)).collection('versions').orderBy('n', 'desc').get();
+  return snap.docs.map((d) => d.data());
+}
+
+export async function getVersion(entry, n) {
+  const snap = await entries.doc(entryId(entry.band, entry.slug)).collection('versions').doc(String(n)).get();
+  return snap.exists ? snap.data() : null;
+}
+
+/* ---------- writing ---------- */
+
+/**
+ * Create an entry as a draft or publish it straight away.
+ * `values` comes from cleanEntry(). Returns the new entry.
+ */
+export async function createEntry(band, user, values, { publish }) {
+  const base = entrySlug(values.showDate, values.title);
+  const now = FieldValue.serverTimestamp();
+
+  for (let n = 1; n < 50; n += 1) {
+    const slug = n === 1 ? base : `${base}-${n}`;
+    const ref = entries.doc(entryId(band, slug));
+    const data = {
+      band,
+      slug,
+      ...pickContent(values),
+      status: publish ? 'published' : 'draft',
+      version: publish ? 1 : 0,
+      authorUid: user.uid,
+      createdAt: now,
+      updatedAt: now,
+      publishedAt: publish ? now : null,
+      clapTotal: 0,
+      clapCount: 0,
+      commentCount: 0,
+    };
+    const batch = db.batch();
+    batch.create(ref, data);
+    if (publish) {
+      batch.set(ref.collection('versions').doc('1'), versionDoc(1, values, user));
+      batch.update(bands.doc(band), { entryCount: FieldValue.increment(1) });
+    }
+    try {
+      await batch.commit();
+      yearsCache.delete(band);
+      return { ...data, slug };
+    } catch (err) {
+      if (err.code !== ALREADY_EXISTS) throw err;
+    }
+  }
+  throw new Error('Could not find a free address for that entry');
+}
+
+/**
+ * Save changes to an existing entry.
+ *   action 'save'      keep it a draft (drafts only)
+ *   action 'publish'   publish a draft, or update a published entry
+ *   action 'unpublish' pull a published entry back to draft
+ * Each time published content changes, a new numbered version is stored.
+ */
+export async function saveEntry(band, slug, user, values, action) {
+  const ref = entries.doc(entryId(band, slug));
+  const result = await db.runTransaction(async (tx) => {
+    const current = (await tx.get(ref)).data();
+    if (!current) throw new Error('Entry not found');
+
+    const wasPublished = current.status === 'published';
+    const willBePublished = action === 'publish' || (action === 'save' && wasPublished);
+    const update = { ...pickContent(values), updatedAt: FieldValue.serverTimestamp() };
+
+    const changed = !sameContent(current, values);
+
+    if (willBePublished) {
+      update.status = 'published';
+      // New version when the public would see something different from the
+      // last published version (`unversioned` = edited while pulled back to draft).
+      if (current.version === 0 || changed || current.unversioned) {
+        update.version = current.version + 1;
+        update.unversioned = false;
+        tx.set(ref.collection('versions').doc(String(update.version)), versionDoc(update.version, values, user));
+      }
+      if (!current.publishedAt) update.publishedAt = FieldValue.serverTimestamp();
+      if (!wasPublished) tx.update(bands.doc(band), { entryCount: FieldValue.increment(1) });
+    } else {
+      update.status = 'draft';
+      if (changed && current.version > 0) update.unversioned = true;
+      if (wasPublished) tx.update(bands.doc(band), { entryCount: FieldValue.increment(-1) });
+    }
+
+    tx.update(ref, update);
+    return { ...current, ...update };
+  });
+  yearsCache.delete(band);
+  return result;
+}
+
+/** Delete a draft that was never published. Published entries keep their history. */
+export async function deleteDraft(band, slug) {
+  const ref = entries.doc(entryId(band, slug));
+  const snap = await ref.get();
+  const entry = snap.data();
+  if (!entry || entry.status !== 'draft' || entry.version > 0) return false;
+  await ref.delete();
+  return true;
+}
+
+function versionDoc(n, values, user) {
+  return {
+    n,
+    ...pickContent(values),
+    savedAt: FieldValue.serverTimestamp(),
+    savedByUid: user.uid,
+    savedByName: user.fanName || '',
+  };
+}

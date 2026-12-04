@@ -1,0 +1,118 @@
+// Fill the local emulators with made-up bands, entries, fans, claps and
+// comments so there's something to look at. Run with `npm run seed` while
+// `npm run dev` is running. Refuses to touch a real project.
+//
+// It also creates three sign-ins for local use (password: "bandter-dev"):
+//   admin@example.test   site admin (see ADMIN_EMAILS in .env.dev)
+//   band@example.test    admin of the seeded bands
+//   fan@example.test     a superfan
+
+import { auth, db } from '../src/firebase.js';
+import { ensureUser } from '../src/data/users.js';
+import * as bandsDb from '../src/data/bands.js';
+import * as entriesDb from '../src/data/entries.js';
+import { setClap } from '../src/data/claps.js';
+
+if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+  console.error('Seeding only runs against the emulators. Start `npm run dev` first.');
+  process.exit(1);
+}
+
+export const DEV_PASSWORD = 'bandter-dev';
+
+async function devUser(email) {
+  let record;
+  try {
+    record = await auth.getUserByEmail(email);
+  } catch {
+    record = await auth.createUser({ email, emailVerified: true, password: DEV_PASSWORD });
+  }
+  const user = await ensureUser({ uid: record.uid, email });
+  return { ...user, emailVerified: true };
+}
+
+const BANDS = [
+  {
+    name: 'The Monitor Wedges', slug: 'wedges', locality: 'Dayton, OH', formed: '1998', memberCount: 4,
+    memberNames: ['Dot Matrix', 'Hank Reverb', 'Lou Cable', 'Pim'], websiteUrl: 'https://example.com/wedges',
+    bandcampUrl: 'https://example.com/wedges-music',
+  },
+  { name: 'Soft Launch', slug: 'softlaunch', locality: 'Oakland, CA', formed: 'March 2003', memberCount: 3, memberNames: ['Ines', 'Joss', 'Mack'] },
+  { name: 'Parking Lot Symphony', slug: 'pls', locality: 'Leeds, UK', formed: '2001' },
+];
+
+const ENTRIES = {
+  wedges: [
+    {
+      showDate: '2005-06-11', title: 'The Rust Room', venue: 'The Rust Room', city: 'Columbus, OH',
+      setlist: 'Feedback Is A Love Language\nDrop D For Dolores\nMy Other Van Is Also Broken\nSoundcheck (Reprise)\nEncore:\nEveryone Clap On One And Three',
+      body: 'Hank opened with **"we are legally a band"** and it went downhill from there.\n\n> "This next one is about a parking ticket. Most of them are."\n\nLou broke a string during the quiet song, restrung it *during* the quiet song, and got the biggest applause of the night.',
+    },
+    {
+      showDate: '2005-07-02', title: 'Basement show, somebody’s birthday', venue: 'Kyle’s basement', city: 'Dayton, OH',
+      setlist: 'Happy Birthday (in 7/8)\nDrop D For Dolores\nThe Dryer Is Still Running',
+      body: 'No stage, no monitors, one extension cord. Dot asked whose birthday it was and nobody knew.',
+    },
+    {
+      showDate: '2006-01-20', title: 'Opening for nobody', venue: 'Ye Olde Listening Bar', city: 'Cincinnati, OH',
+      setlist: '', body: 'Headliner cancelled. We played our set twice. The second time was better.\n\n- banter quality: 4/10\n- tuning breaks: 6\n- people who stayed: both of them',
+    },
+  ],
+  softlaunch: [
+    {
+      showDate: '2004-10-31', title: 'Halloween covers set', venue: 'The Annex', city: 'Oakland, CA',
+      setlist: 'Intro (Theremin)\nGhost Of A Chance\nMonster Mashed Potatoes\nEncore:\nGhost Of A Chance (again, by request)',
+      body: 'We dressed as each other. Ines did Joss doing stage banter: "uh. thanks. this one’s new."',
+    },
+  ],
+};
+
+async function main() {
+  const [admin, band, fan] = await Promise.all(
+    ['admin@example.test', 'band@example.test', 'fan@example.test'].map(devUser),
+  );
+  const moreFans = await Promise.all(['fan2@example.test', 'fan3@example.test'].map(devUser));
+
+  for (const details of BANDS) {
+    if (await bandsDb.getBand(details.slug)) continue;
+    const { id, error } = await bandsDb.submitRegistration(band, {
+      bandcampUrl: '', websiteUrl: '', formed: '', locality: '', memberCount: null, memberNames: [], adminEmails: [], ...details,
+    });
+    if (error) throw new Error(error);
+    await bandsDb.approveRegistration(id, { note: 'seeded' });
+
+    for (const values of ENTRIES[details.slug] || []) {
+      const entry = await entriesDb.createEntry(details.slug, band, values, { publish: true });
+      for (const [i, f] of [fan, ...moreFans].entries()) {
+        await setClap(entry, f, Math.max(1, 11 - i * 3 - (values.title.length % 3)));
+      }
+      await db.collection('comments').add({
+        entryId: entriesDb.entryId(entry.band, entry.slug), band: entry.band, slug: entry.slug, entryTitle: entry.title,
+        uid: fan.uid, fanName: fan.fanName, body: 'I was there. Can confirm the banter.', createdAt: new Date(),
+      });
+      await db.collection('entries').doc(entriesDb.entryId(entry.band, entry.slug)).update({ commentCount: 1 });
+    }
+  }
+
+  // An edit, so there is version history to look at…
+  const first = await entriesDb.getEntry('wedges', '2005-06-11-the-rust-room');
+  if (first && first.version === 1) {
+    await entriesDb.saveEntry('wedges', first.slug, band, { ...first, body: `${first.body}\n\n*Edit: Lou says it was two strings.*` }, 'publish');
+  }
+  // …a draft…
+  if (!(await entriesDb.listDrafts('wedges')).length) {
+    await entriesDb.createEntry('wedges', band, { showDate: '2006-03-03', title: 'Untitled gig', venue: '', city: '', setlist: '', body: 'todo: remember what we said' }, { publish: false });
+  }
+  // …and a request waiting for the admin.
+  if (!(await bandsDb.listRegistrations('pending')).length) {
+    await bandsDb.submitRegistration(fan, {
+      name: 'Cowbell Tax', slug: 'cowbelltax', bandcampUrl: '', websiteUrl: 'https://example.com/cowbell', formed: '2005',
+      locality: 'Reno, NV', memberCount: 2, memberNames: ['Bea', 'Gus'], adminEmails: ['gus@example.test'],
+    });
+  }
+
+  console.log(`Seeded. Sign in as ${admin.email}, ${band.email} or ${fan.email} (password: ${DEV_PASSWORD}).`);
+}
+
+await main();
+process.exit(0);

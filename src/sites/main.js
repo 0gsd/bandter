@@ -1,0 +1,310 @@
+// bandter.org — the front page, every band's blog, fan profiles, and the
+// forms bands use to register and write.
+
+import { requireUser } from '../auth.js';
+import * as bandsDb from '../data/bands.js';
+import * as entriesDb from '../data/entries.js';
+import * as clapsDb from '../data/claps.js';
+import * as commentsDb from '../data/comments.js';
+import * as usersDb from '../data/users.js';
+import { renderBanter } from '../lib/markdown.js';
+import { diffVersions } from '../lib/history.js';
+import {
+  cleanBandDetails, cleanRegistration, cleanEntry, cleanComment, cleanClaps, cleanString, hasErrors,
+} from '../lib/validate.js';
+import { errorPage } from '../views/common.js';
+import * as views from '../views/main.js';
+import { bandFeed } from '../views/feed.js';
+
+const BAND = ':band{[a-z][a-z0-9-]*}';
+const ENTRY = ':entry{[0-9]{4}-[0-9]{2}-[0-9]{2}[a-z0-9-]*}';
+
+export default function mainRoutes(app) {
+  /* ---------- front page and directory ---------- */
+
+  app.get('/', async (c) => {
+    const [bands, recent] = await Promise.all([bandsDb.listApprovedBands(), entriesDb.recentEntries(12)]);
+    return c.html(views.homePage(c, { bands, recent }));
+  });
+
+  app.get('/bands', async (c) => c.html(views.bandsPage(c, { bands: await bandsDb.listApprovedBands() })));
+
+  /* ---------- registering a band ---------- */
+
+  app.get('/register', (c) => {
+    const user = requireUser(c);
+    if (user instanceof Response) return user;
+    return c.html(views.registerPage(c, { values: {}, errors: {} }));
+  });
+
+  app.post('/register', async (c) => {
+    const user = requireUser(c);
+    if (user instanceof Response) return user;
+    const form = await c.req.parseBody();
+    const { values, errors } = cleanRegistration(form);
+    if (!user.emailVerified) errors.form = 'Your Google account’s e-mail isn’t verified, so we can’t tie a band to it.';
+    if (!hasErrors(errors)) {
+      const result = await bandsDb.submitRegistration(user, values);
+      if (!result.error) return c.redirect('/me?registered=1');
+      errors[result.field || 'form'] = result.error;
+    }
+    return c.html(views.registerPage(c, { values: form, errors }), 400);
+  });
+
+  /* ---------- the signed-in fan's own page ---------- */
+
+  const mePage = async (c, user, extra = {}, status = 200) => {
+    const [bands, registrations] = await Promise.all([
+      bandsDb.bandsForUser(user),
+      bandsDb.registrationsForUser(user.uid),
+    ]);
+    return c.html(views.mePage(c, { bands, registrations, justRegistered: c.req.query('registered') === '1', ...extra }), status);
+  };
+
+  app.get('/me', (c) => {
+    const user = requireUser(c);
+    return user instanceof Response ? user : mePage(c, user);
+  });
+
+  app.post('/me/fan-name', async (c) => {
+    const user = requireUser(c);
+    if (user instanceof Response) return user;
+    const fanName = cleanString((await c.req.parseBody()).fanName, 40).toLowerCase();
+    const problem = await usersDb.renameFan(user.uid, fanName);
+    if (problem) return mePage(c, user, { fanNameError: problem, fanNameTried: fanName }, 400);
+    return c.redirect('/me');
+  });
+
+  /* ---------- fan profiles ---------- */
+
+  app.get('/fan/:name', async (c) => {
+    const fan = await usersDb.getUserByFanName(c.req.param('name'));
+    if (!fan) return c.html(errorPage(c, { status: 404 }), 404);
+    const [claps, comments] = await Promise.all([clapsDb.clapsByUser(fan.uid), commentsDb.commentsByUser(fan.uid)]);
+    return c.html(views.fanPage(c, { fan, claps, comments }));
+  });
+
+  /** Comments link to their author by uid, so links survive a fan-name change. */
+  app.get('/fan-id/:uid', async (c) => {
+    const fan = await usersDb.getUser(c.req.param('uid'));
+    return fan ? c.redirect(`/fan/${fan.fanName}`) : c.html(errorPage(c, { status: 404 }), 404);
+  });
+
+  /* ---------- small JSON helpers for the editor ---------- */
+
+  app.post('/api/preview', async (c) => {
+    if (!c.get('user')) return c.json({ error: 'Sign in first.' }, 401);
+    const form = await c.req.parseBody();
+    return c.json({ html: renderBanter(cleanString(form.body, 50000)) });
+  });
+
+  /* ---------- deleting a comment (author, band admin or site admin) ---------- */
+
+  app.post('/comments/:id/delete', async (c) => {
+    const user = requireUser(c);
+    if (user instanceof Response) return user;
+    const comment = await commentsDb.getComment(c.req.param('id'));
+    if (!comment) return c.html(errorPage(c, { status: 404 }), 404);
+    const band = await bandsDb.getBand(comment.band);
+    if (comment.uid !== user.uid && !bandsDb.canEditBand(user, band)) {
+      return c.html(errorPage(c, { status: 403 }), 403);
+    }
+    await commentsDb.deleteComment(comment.id);
+    return c.redirect(`/${comment.band}/${comment.slug}#comments`);
+  });
+
+  /* ---------- a band's blog ---------- */
+
+  /**
+   * Load the band named in the URL. Returns { band, canEdit } or a Response
+   * (not found / pending / suspended).
+   */
+  async function loadBand(c, { mustEdit = false } = {}) {
+    const slug = c.req.param('band');
+    const user = c.get('user');
+    const band = await bandsDb.getBand(slug);
+    if (!band) {
+      const pending = await bandsDb.slugIsPending(slug);
+      return c.html(errorPage(c, { status: 404, kind: pending ? 'pending' : undefined, slug }), 404);
+    }
+    const canEdit = bandsDb.canEditBand(user, band);
+    if (band.status !== 'approved' && !user?.isAdmin) {
+      return c.html(errorPage(c, { status: 410, kind: 'suspended', slug }), 410);
+    }
+    if (mustEdit && !canEdit) {
+      return user ? c.html(errorPage(c, { status: 403 }), 403) : requireUser(c);
+    }
+    return { band, canEdit };
+  }
+
+  /** Load band + entry. Drafts are only visible to people who can edit the band. */
+  async function loadEntry(c, opts) {
+    const loaded = await loadBand(c, opts);
+    if (loaded instanceof Response) return loaded;
+    const entry = await entriesDb.getEntry(loaded.band.slug, c.req.param('entry'));
+    if (!entry || (entry.status !== 'published' && !loaded.canEdit)) {
+      return c.html(errorPage(c, { status: 404 }), 404);
+    }
+    return { ...loaded, entry };
+  }
+
+  app.get(`/${BAND}`, (c) => c.redirect(`/${c.req.param('band')}/`, 301));
+
+  app.get(`/${BAND}/`, async (c) => {
+    const loaded = await loadBand(c);
+    if (loaded instanceof Response) return loaded;
+    const { band, canEdit } = loaded;
+    const page = Math.max(1, Math.min(500, Number.parseInt(c.req.query('page') || '1', 10) || 1));
+    const year = /^\d{4}$/.test(c.req.query('year') || '') ? c.req.query('year') : null;
+    const [{ entries, hasMore }, years] = await Promise.all([
+      entriesDb.listPublished(band.slug, { page, year }),
+      entriesDb.archiveYears(band.slug),
+    ]);
+    return c.html(views.bandPage(c, { band, entries, years, page, year, hasMore, canEdit }));
+  });
+
+  app.get(`/${BAND}/feed.xml`, async (c) => {
+    const loaded = await loadBand(c);
+    if (loaded instanceof Response) return loaded;
+    const { entries } = await entriesDb.listPublished(loaded.band.slug, {});
+    return c.body(bandFeed(loaded.band, entries), 200, { 'Content-Type': 'application/atom+xml; charset=utf-8' });
+  });
+
+  /* ---------- band admins: settings, drafts, writing ---------- */
+
+  app.get(`/${BAND}/settings`, async (c) => {
+    const loaded = await loadBand(c, { mustEdit: true });
+    if (loaded instanceof Response) return loaded;
+    return c.html(views.bandSettingsPage(c, { band: loaded.band, values: null, errors: {}, saved: c.req.query('saved') === '1' }));
+  });
+
+  app.post(`/${BAND}/settings`, async (c) => {
+    const loaded = await loadBand(c, { mustEdit: true });
+    if (loaded instanceof Response) return loaded;
+    const user = c.get('user');
+    const form = await c.req.parseBody();
+    const { values, errors } = cleanBandDetails(form);
+    if (hasErrors(errors)) {
+      return c.html(views.bandSettingsPage(c, { band: loaded.band, values: form, errors, saved: false }), 400);
+    }
+    // A band admin can't remove themselves; a site admin helping out isn't added.
+    const keepEmail = bandsDb.isBandAdmin(user, loaded.band) ? user.email : undefined;
+    await bandsDb.updateBand(loaded.band.slug, values, { keepEmail });
+    return c.redirect(`/${loaded.band.slug}/settings?saved=1`);
+  });
+
+  app.get(`/${BAND}/drafts`, async (c) => {
+    const loaded = await loadBand(c, { mustEdit: true });
+    if (loaded instanceof Response) return loaded;
+    return c.html(views.draftsPage(c, { band: loaded.band, drafts: await entriesDb.listDrafts(loaded.band.slug) }));
+  });
+
+  app.get(`/${BAND}/new`, async (c) => {
+    const loaded = await loadBand(c, { mustEdit: true });
+    if (loaded instanceof Response) return loaded;
+    return c.html(views.editorPage(c, { band: loaded.band, entry: null, values: {}, errors: {} }));
+  });
+
+  app.post(`/${BAND}/new`, async (c) => {
+    const loaded = await loadBand(c, { mustEdit: true });
+    if (loaded instanceof Response) return loaded;
+    const form = await c.req.parseBody();
+    const { values, errors } = cleanEntry(form);
+    if (hasErrors(errors)) {
+      return c.html(views.editorPage(c, { band: loaded.band, entry: null, values: form, errors }), 400);
+    }
+    const publish = form.action === 'publish';
+    const entry = await entriesDb.createEntry(loaded.band.slug, c.get('user'), values, { publish });
+    return c.redirect(publish ? `/${entry.band}/${entry.slug}` : `/${entry.band}/${entry.slug}/edit?saved=1`);
+  });
+
+  app.get(`/${BAND}/${ENTRY}/edit`, async (c) => {
+    const loaded = await loadEntry(c, { mustEdit: true });
+    if (loaded instanceof Response) return loaded;
+    const { band, entry } = loaded;
+    return c.html(views.editorPage(c, { band, entry, values: entry, errors: {}, saved: c.req.query('saved') === '1' }));
+  });
+
+  app.post(`/${BAND}/${ENTRY}/edit`, async (c) => {
+    const loaded = await loadEntry(c, { mustEdit: true });
+    if (loaded instanceof Response) return loaded;
+    const { band, entry } = loaded;
+    const form = await c.req.parseBody();
+    const { values, errors } = cleanEntry(form);
+    if (hasErrors(errors)) return c.html(views.editorPage(c, { band, entry, values: form, errors }), 400);
+    const action = ['publish', 'unpublish'].includes(form.action) ? form.action : 'save';
+    const saved = await entriesDb.saveEntry(band.slug, entry.slug, c.get('user'), values, action);
+    return c.redirect(
+      saved.status === 'published' ? `/${band.slug}/${entry.slug}` : `/${band.slug}/${entry.slug}/edit?saved=1`,
+    );
+  });
+
+  app.post(`/${BAND}/${ENTRY}/delete`, async (c) => {
+    const loaded = await loadEntry(c, { mustEdit: true });
+    if (loaded instanceof Response) return loaded;
+    await entriesDb.deleteDraft(loaded.band.slug, loaded.entry.slug);
+    return c.redirect(`/${loaded.band.slug}/drafts`);
+  });
+
+  /* ---------- reading an entry, its history, clapping, commenting ---------- */
+
+  const entryPage = async (c, loaded, extra = {}, status = 200) => {
+    const { band, entry, canEdit } = loaded;
+    const user = c.get('user');
+    const [comments, myClaps] = await Promise.all([
+      commentsDb.listComments(entry),
+      user ? clapsDb.getClap(entry, user.uid) : 0,
+    ]);
+    // Band members don't get to clap for their own shows.
+    const canClap = Boolean(user) && !bandsDb.isBandAdmin(user, band);
+    return c.html(views.entryPage(c, { band, entry, comments, myClaps, canEdit, canClap, ...extra }), status);
+  };
+
+  app.get(`/${BAND}/${ENTRY}`, async (c) => {
+    const loaded = await loadEntry(c);
+    return loaded instanceof Response ? loaded : entryPage(c, loaded);
+  });
+
+  app.get(`/${BAND}/${ENTRY}/history`, async (c) => {
+    const loaded = await loadEntry(c);
+    if (loaded instanceof Response) return loaded;
+    const { band, entry } = loaded;
+    const versions = await entriesDb.listVersions(entry); // newest first
+    if (!versions.length) return c.html(errorPage(c, { status: 404 }), 404);
+
+    // ?v=3 shows what changed in version 3 (compared with version 2).
+    const byNumber = new Map(versions.map((v) => [v.n, v]));
+    const shown = byNumber.get(Number(c.req.query('v'))) || versions[0];
+    const previous = byNumber.get(shown.n - 1) || null;
+    const changes = previous ? diffVersions(previous, shown) : null;
+    return c.html(views.historyPage(c, { band, entry, versions, shown, previous, changes }));
+  });
+
+  app.post(`/${BAND}/${ENTRY}/clap`, async (c) => {
+    const loaded = await loadEntry(c);
+    if (loaded instanceof Response) return loaded;
+    const user = requireUser(c);
+    if (user instanceof Response) return user;
+    const { band, entry } = loaded;
+    const value = cleanClaps((await c.req.parseBody()).claps);
+    if (entry.status === 'published' && value && !bandsDb.isBandAdmin(user, band)) {
+      await clapsDb.setClap(entry, user, value);
+    }
+    return c.redirect(`/${band.slug}/${entry.slug}#claps`);
+  });
+
+  app.post(`/${BAND}/${ENTRY}/comments`, async (c) => {
+    const loaded = await loadEntry(c);
+    if (loaded instanceof Response) return loaded;
+    const user = requireUser(c);
+    if (user instanceof Response) return user;
+    const { band, entry } = loaded;
+    const { values, errors } = cleanComment(await c.req.parseBody());
+    if (!errors.body) {
+      const result = await commentsDb.addComment(entry, user, values.body);
+      if (!result.error) return c.redirect(`/${band.slug}/${entry.slug}#comment-${result.id}`);
+      errors.body = result.error;
+    }
+    return entryPage(c, loaded, { commentError: errors.body, commentDraft: values.body }, 400);
+  });
+}
