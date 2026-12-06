@@ -113,15 +113,24 @@ test('links we can’t verify are refused with a reason, and nothing is added', 
 
 /* ---------- year-end lists ---------- */
 
-test('a year-end list: December only, that year’s albums only, 10 to 20, then post', async () => {
+test('a year-end list: December only, 10 to 20 albums, other years flagged, then post', async () => {
   // Nothing before you start; then choose ranked or not.
   assert.equal((await top('collector', 2026, { action: 'add', url: album('2026-a') })).status, 400);
   assert.equal((await top('collector', 2026, { action: 'start', ranked: '1' })).status, 302);
   assert.equal((await top('collector', 2025, { action: 'start', ranked: '1' })).status, 400, 'not last year’s');
 
-  const wrongYear = await top('collector', 2026, { action: 'add', url: album('2011-old') });
-  assert.equal(wrongYear.status, 400);
-  assert.match(await wrongYear.text(), /came out in 2011/);
+  // An album from another year is allowed, but the fan is told, and it's flagged for everyone.
+  const offYear = await top('collector', 2026, { action: 'add', url: album('2011-old') });
+  assert.equal(offYear.headers.get('location'), `/me/top?newtome=${albumId(album('2011-old'))}#list`);
+  const warned = await page('collector', `/me/top?newtome=${albumId(album('2011-old'))}`);
+  assert.match(warned, /that one isn&rsquo;t from 2026/);
+  assert.match(warned, /class="newtome"[^>]*>2011 but new to me</);
+  assert.match(await page('collector', `/fan/${names.collector}/top/2026`), />2011 but new to me</);
+  await top('collector', 2026, { action: 'remove', albumId: albumId(album('2011-old')) });
+  // One from the right year gets no flag and no warning.
+  assert.equal((await top('collector', 2026, { action: 'add', url: album('2026-0') })).headers.get('location'), '/me/top#list');
+  assert.doesNotMatch(await page('collector', '/me/top'), /class="newtome"/);
+  await top('collector', 2026, { action: 'remove', albumId: albumId(album('2026-0')) });
 
   for (let n = 1; n <= 9; n += 1) await top('collector', 2026, { action: 'add', url: album(`2026-${n}`) });
   const early = await top('collector', 2026, { action: 'post' });
@@ -137,6 +146,7 @@ test('a year-end list: December only, that year’s albums only, 10 to 20, then 
 
   const shown = await page(null, `/fan/${names.collector}/top/2026`);
   assert.match(shown, /Top 10 of 2026/);
+  assert.match(shown, /Every album here came out in 2026/);
   assert.match(shown, /ranked/);
   assert.ok(shown.indexOf('Record 2026-1 ') < shown.indexOf('Record 2026-2 '), 'in the order they were added');
   assert.match(await page(null, `/fan/${names.collector}`), new RegExp(`/fan/${names.collector}/top/2026`), 'linked from the profile');

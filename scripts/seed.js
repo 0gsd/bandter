@@ -165,7 +165,8 @@ async function main() {
   for (const album of records) await addToShelf(fan.uid, album);
   await db.collection('yearLists').doc(`${fan.uid}_${thisYear}`).set({
     uid: fan.uid, year: thisYear, ranked: true, posted: true, postedAt: new Date(), createdAt: new Date(),
-    albums: records.slice(0, 10).map(albumSummary),
+    // Nine from this year and one older one, so the "but new to me" flag is on show.
+    albums: [...records.slice(0, 9), records[10]].map(albumSummary),
   });
 
   console.log(`Seeded. Sign in as ${admin.email}, ${band.email} or ${fan.email} (password: ${DEV_PASSWORD}).`);

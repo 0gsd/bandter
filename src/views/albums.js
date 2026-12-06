@@ -15,6 +15,16 @@ function cover(album) {
     : html`<span class="album__cover album__cover--blank" aria-hidden="true">${(album.title.match(/[a-z0-9]/i)?.[0] || '?').toUpperCase()}</span>`;
 }
 
+/**
+ * The flag on a year-end list for an album that didn't come out that year:
+ * "2011 BUT NEW TO ME". Empty for albums from the list's own year.
+ */
+function newToMe(album, listYear) {
+  return album.year && album.year !== listYear
+    ? html`<span class="newtome" title="Released in ${album.year}, not ${listYear}">${album.year} but new to me</span>`
+    : '';
+}
+
 /** One album as a tile: cover, title, artist, where it lives. */
 function albumTile(album, extra = '') {
   return html`
@@ -134,11 +144,11 @@ function listAlbums(list, controls = () => '') {
           <li class="toplist__row">
             <span class="toplist__rank">${i + 1}</span>
             <a class="toplist__cover" href="${album.url}" rel="noopener nofollow">${cover(album)}</a>
-            <span class="toplist__what"><a href="${album.url}" rel="noopener nofollow"><strong>${album.title}</strong></a><br>${album.artist} <span class="album__source">${SOURCES[album.source]}</span></span>
+            <span class="toplist__what"><a href="${album.url}" rel="noopener nofollow"><strong>${album.title}</strong></a><br>${album.artist} <span class="album__source">${SOURCES[album.source]}</span> ${newToMe(album, list.year)}</span>
             <span class="toplist__controls">${controls(album, i)}</span>
           </li>`)}
       </ol>`
-    : html`<ul class="albums">${list.albums.map((album, i) => albumTile(album, controls(album, i)))}</ul>`;
+    : html`<ul class="albums">${list.albums.map((album, i) => albumTile(album, html`${newToMe(album, list.year)}${controls(album, i)}`))}</ul>`;
 }
 
 /** A fan's posted list, for everyone. */
@@ -154,13 +164,15 @@ export function topListPage(c, { fan, list, isSelf, open }) {
       ${list.posted ? '' : html`<p class="notice notice--pending"><strong>Not posted yet.</strong> Only you can see this. <a href="/me/top">Finish it</a>.</p>`}
       ${isSelf && open ? html`<p><a class="btn btn--small" href="/me/top">Edit this list</a> <span class="small muted">You can change it until the end of December 31.</span></p>` : ''}
       ${listAlbums(list)}
-      <p class="small muted">${list.posted ? html`Posted <time datetime="${iso(list.postedAt)}">${stamp(list.postedAt)}</time>. ` : ''}Every album here came out in ${list.year} on Bandcamp or Subvert. Lists are made in December and locked on January 1.</p>
+      <p class="small muted">${list.posted ? html`Posted <time datetime="${iso(list.postedAt)}">${stamp(list.postedAt)}</time>. ` : ''}${list.albums.some((a) => a.year !== list.year)
+        ? html`Albums marked <span class="newtome">but new to me</span> came out in another year; the rest are from ${list.year}. `
+        : html`Every album here came out in ${list.year}. `}Release years are checked against each album&rsquo;s own page. Lists are made in December and locked on January 1.</p>
       <p><a href="/fan/${fan.fanName}">&laquo; ${fan.fanName}&rsquo;s profile</a></p>`,
   });
 }
 
 /** The signed-in fan's own lists: this December's editor, and the locked ones. */
-export function myTopPage(c, { openYear, list, past, error, tried }) {
+export function myTopPage(c, { openYear, list, past, error, tried, newToMe: flagged }) {
   const user = c.get('user');
   const action = `/me/top/${openYear}`;
   const button = (name, label, { kind = '', fields = {} } = {}) => html`
@@ -192,6 +204,7 @@ export function myTopPage(c, { openYear, list, past, error, tried }) {
       </form>`;
   } else {
     const count = list.albums.length;
+    const outsider = flagged ? list.albums.find((a) => a.albumId === flagged && a.year !== openYear) : null;
     editor = html`
       <p>
         <span class="status status--${list.posted ? 'approved' : 'pending'}">${list.posted ? 'posted' : 'not posted'}</span>
@@ -199,14 +212,17 @@ export function myTopPage(c, { openYear, list, past, error, tried }) {
         ${button('ranked', list.ranked ? 'Make it unranked' : 'Make it ranked', { fields: { ranked: list.ranked ? '0' : '1' } })}
       </p>
       ${error && !tried ? html`<p class="notice notice--err">${error}</p>` : ''}
+      ${outsider
+        ? html`<p class="notice notice--pending"><strong>Heads up: that one isn&rsquo;t from ${openYear}.</strong> &ldquo;${outsider.title}&rdquo; came out in ${outsider.year}. It&rsquo;s on your list, flagged <span class="newtome">${outsider.year} but new to me</span> for everyone to see. That&rsquo;s allowed; it&rsquo;s just not the usual. Remove it below if you didn&rsquo;t mean to.</p>`
+        : ''}
       ${count < LIST_MAX
-        ? html`<p><a class="btn btn--small btn--primary" href="#add-album">Add an album</a> <span class="small muted">It has to have come out in ${openYear}. It doesn&rsquo;t need to be on your shelf.</span></p>
+        ? html`<p><a class="btn btn--small btn--primary" href="#add-album">Add an album</a> <span class="small muted">Normally a ${openYear} release. Older ones are allowed but get flagged &ldquo;but new to me&rdquo;. It doesn&rsquo;t need to be on your shelf.</span></p>
             ${albumForm({
               id: 'add-album',
               action,
               close: '#list',
               heading: `Add to your ${openYear} list`,
-              note: `We look the album up and check it was released in ${openYear}.`,
+              note: `We look the album up and check its release year. If it isn’t ${openYear}, it still goes on, flagged “[year] but new to me”.`,
               error: tried ? error : '',
               value: tried,
             })}`
@@ -254,7 +270,7 @@ export function myTopPage(c, { openYear, list, past, error, tried }) {
         'How it works',
         html`<ol>
           <li>From December 1, start your list and say whether it is ranked.</li>
-          <li>Add ${LIST_MIN} to ${LIST_MAX} albums by pasting their Bandcamp or Subvert links. We check each one came out this year.</li>
+          <li>Add ${LIST_MIN} to ${LIST_MAX} albums by pasting their Bandcamp or Subvert links. We check each one&rsquo;s release year; anything not from this year is flagged &ldquo;but new to me&rdquo;.</li>
           <li>Post it. It shows on your profile.</li>
           <li>Adjust it until the end of December 31. Then it is locked for good.</li>
         </ol>`,

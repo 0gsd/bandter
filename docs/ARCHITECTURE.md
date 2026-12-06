@@ -211,8 +211,10 @@ server verify the year instead of trusting what someone typed.
   `albums/{id}`; a small copy of its cover goes in the uploads bucket.
 - **Self-shelf** (`shelf/{uid}_{albumId}`): shown on the fan's profile, newest release
   year first.
-- **Year-end list** (`yearLists/{uid}_{year}`): 10 to 20 albums released that year, ranked
-  or unranked. It can only be made and changed during that December, New York time
+- **Year-end list** (`yearLists/{uid}_{year}`): 10 to 20 albums, ranked or unranked.
+  They are expected to be that year's releases; one from another year is allowed but is
+  flagged wherever the list appears ("2011 BUT NEW TO ME"), and the fan is told when
+  they add it. It can only be made and changed during that December, New York time
   (`src/lib/clock.js`); posting makes it public; on January 1 it locks for good. The
   whole list can be deleted at any time, but a locked year can't be redone.
 

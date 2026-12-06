@@ -258,6 +258,7 @@ export default function mainRoutes(app) {
         openYear,
         list: all.find((l) => l.year === openYear) || null,
         past: all.filter((l) => l.year !== openYear),
+        newToMe: c.req.query('newtome') || '',
         ...extra,
       }),
       status,
@@ -291,6 +292,8 @@ export default function mainRoutes(app) {
         if (!listsDb.isOpen(year)) { problem = `The ${year} list is locked.`; break; }
         const found = await lookupAlbum(tried, user.uid);
         problem = found.error || (await listsDb.addAlbum(user.uid, year, found.album));
+        // Allowed, but out of the ordinary: point it out once it's on the list.
+        if (!problem && found.album.year !== year) return c.redirect(`/me/top?newtome=${found.album.id}#list`);
         break;
       }
       case 'remove':

@@ -5,7 +5,9 @@
 // The rules:
 // - A year's list can only be made and changed during that December
 //   (New York time). From January 1 it is locked for good.
-// - Every album on it must have come out that year (we check, see data/albums.js).
+// - Albums are expected to have come out that year, and we know each one's
+//   release year (see data/albums.js). One from another year is allowed, but
+//   it is flagged wherever the list is shown: "2011 BUT NEW TO ME".
 // - It becomes public when the fan posts it, which needs at least 10 albums.
 //   They can keep adjusting it until the lock.
 // - The whole list can be deleted at any time. After the window has closed
@@ -71,9 +73,6 @@ export const setRanked = (uid, year, ranked) => edit(uid, year, () => ({ ranked:
 /** Add an album (from lookupAlbum) to the end of the list. */
 export const addAlbum = (uid, year, album) =>
   edit(uid, year, (list) => {
-    if (album.year !== list.year) {
-      return `“${album.title}” came out in ${album.year}. A ${list.year} list is for albums released in ${list.year}.`;
-    }
     if (list.albums.some((a) => a.albumId === album.id)) return 'That album is already on your list.';
     if (list.albums.length >= LIST_MAX) return `A list tops out at ${LIST_MAX} albums. Take one off first.`;
     return { albums: [...list.albums, albumSummary(album)] };

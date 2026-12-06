@@ -964,6 +964,9 @@ del.diff__line::before { content: "\2212\00a0"; }
 .album__artist { display: block; color: var(--ink-soft); }
 .album__source { display: inline-block; margin-top: 2px; padding: 0 4px; background: var(--ink); color: var(--acid); font: bold 9px/1.6 var(--font-body); text-transform: uppercase; letter-spacing: 1px; }
 
+/* "2011 BUT NEW TO ME": an album on a year-end list that came out in another year. */
+.newtome { display: inline-block; margin-top: 2px; padding: 0 5px; background: var(--gold); color: #000; border: 1px solid #000; font: bold 9px/1.6 var(--font-body); text-transform: uppercase; letter-spacing: 1px; white-space: nowrap; }
+
 .toplist { list-style: none; margin: 0 0 1.4em; padding: 0 !important; }
 .toplist__row { display: grid; grid-template-columns: 46px 64px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px dotted var(--rule); }
 .toplist__rank { font: 34px/1 var(--font-loud); text-align: right; text-shadow: 2px 2px 0 var(--hot), -2px -2px 0 var(--cyan); }

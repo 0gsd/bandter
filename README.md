@@ -29,8 +29,9 @@ entries on a scale of 1 to 11, and comment.
   once those bands approve.
 - **Self-shelf and albums of the year.** A fan's profile has a shelf of albums, filed by
   release year. Albums are added by pasting a Bandcamp or Subvert link; the release year
-  is read from the album's own page. Each December a fan can post one top 10 to 20 list
-  of that year's albums, ranked or not, which locks on January 1.
+  is read from the album's own page. Each December a fan can post one top 10 to 20 list,
+  ranked or not, which locks on January 1. Albums from other years are allowed on it but
+  are flagged "[year] BUT NEW TO ME".
 - **Bandners and fandners.** A band can upload its own banner (a "bandner") for the top of
   its pages; a fan can upload a "fandner" for their profile. Any picture is cropped to
   shape, and can optionally be glitched out to match the house style.
