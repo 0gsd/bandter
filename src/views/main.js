@@ -5,12 +5,16 @@ import { loginUrl } from '../auth.js';
 import { longDate, shortDate, stamp, iso } from '../lib/dates.js';
 import { renderBanter, excerpt, parseSetlist } from '../lib/markdown.js';
 import { LIMITS } from '../lib/validate.js';
+import { musicSourceName } from '../lib/albums.js';
 import { fliersEnabled, flierUrls, FLIER_ACCEPT, FLIER_FORMATS } from '../data/fliers.js';
 import {
-  html, raw, layout, siteTabs, box, avatar, odometer, plural, hueOf, bandBanner, bandCrumbs,
+  html, raw, layout, siteTabs, box, avatar, odometer, plural, hueOf, bandBanner, bandCrumbs, fanBanner,
 } from './common.js';
+import { BANNER, BANNER_ACCEPT, BANNER_FORMATS } from '../lib/banner-image.js';
+import { bannersEnabled, bannerUrl, BANNER_NAMES } from '../data/banners.js';
 import { mateGrid, crowdmateControl, billmatesBox, billmateOfferBox, suggestionCard } from './mates.js';
 import { SECTIONS } from '../data/suggestions.js';
+import { shelfSection, topListsTeaser } from './albums.js';
 
 /* ========== shared pieces ========== */
 
@@ -66,7 +70,7 @@ function entryList(entries, { bandNames, level = 2, canEdit = false } = {}) {
 }
 
 /** The setlist as a numbered list; break lines ("---", "Encore:") aren't numbered. */
-function setlistSheet(text) {
+function setlistSheet(text, square = null) {
   const items = parseSetlist(text);
   if (!items.length) return '';
   let n = 0;
@@ -80,6 +84,13 @@ function setlistSheet(text) {
             : html`<li value="${(n += 1)}">${item.text}</li>`,
         )}
       </ol>
+      ${square
+        ? html`<p class="setlist-share">
+            <a class="btn btn--small" href="${square.url}?download=1" download>Download as a square</a>
+            <button class="btn btn--small" type="button" data-share-image="${square.url}" data-share-name="${square.filename}" data-share-title="${square.title}" hidden>Share</button>
+            <a class="small" href="${square.url}" target="_blank" rel="noopener">see it</a>
+          </p>`
+        : ''}
     </section>`;
 }
 
@@ -98,7 +109,7 @@ function detailsBox(band) {
         ${row('Formed', band.formed)}
         ${row('Locality', band.locality)}
         ${row('Members', members)}
-        ${row('Bandcamp', band.bandcampUrl ? html`<a href="${band.bandcampUrl}" rel="noopener nofollow">${host(band.bandcampUrl)}</a>` : '')}
+        ${row(musicSourceName(band.bandcampUrl), band.bandcampUrl ? html`<a href="${band.bandcampUrl}" rel="noopener nofollow">${host(band.bandcampUrl)}</a>` : '')}
         ${row('Website', band.websiteUrl ? html`<a href="${band.websiteUrl}" rel="noopener nofollow">${host(band.websiteUrl)}</a>` : '')}
       </table>`,
     'details',
@@ -164,10 +175,48 @@ function field({ name, label, type = 'text', value = '', error, hint, required =
     </div>`;
 }
 
+/**
+ * The form for a custom banner: a band's "bandner" or a fan's "fandner".
+ * Its own form (not part of the settings form) because it uploads a file.
+ * @param {object} f
+ * @param {'band'|'fan'} f.kind
+ * @param {string} f.owner     band slug or user uid
+ * @param {object} [f.banner]  the current { id, glitch }, if any
+ * @param {string} f.action    where to post
+ * @param {string} [f.error]
+ */
+function bannerForm({ kind, owner, banner, action, error }) {
+  if (!bannersEnabled()) return '';
+  const name = BANNER_NAMES[kind];
+  const current = bannerUrl(kind, owner, banner);
+  return html`
+    <h2 class="subhead" id="${name}">Your ${name}</h2>
+    <p>The banner across the top of ${kind === 'band' ? 'your band’s pages' : 'your profile'}. The best shape is <strong>${BANNER.ratio}</strong> (${BANNER.width}&times;${BANNER.height} pixels is ideal), but any picture works: we crop to the interesting part and blow up small ones.</p>
+    ${error ? html`<p class="notice notice--err">${error}</p>` : ''}
+    <form class="form" method="post" action="${action}" enctype="multipart/form-data">
+      ${current
+        ? html`<p class="banner-current${banner.glitch ? ' banner-current--glitched' : ''}"><img src="${current}" width="${BANNER.width}" height="${BANNER.height}" alt="Your current ${name}"></p>`
+        : ''}
+      <div class="field">
+        <label class="field__label" for="f-banner">${current ? 'Replace it' : 'Picture'}</label>
+        <input type="file" id="f-banner" name="banner" accept="${BANNER_ACCEPT}">
+        <p class="field__hint">${BANNER_FORMATS}, up to 15 MB.</p>
+      </div>
+      <div class="field">
+        <span class="field__label">Glitch</span>
+        <p><label><input type="checkbox" name="glitch" value="1"${banner?.glitch ? raw(' checked') : ''}> Glitch it out, like the default banner</label></p>
+      </div>
+      <p class="form__actions">
+        <button class="btn btn--primary" type="submit" name="action" value="save">${current ? `Save ${name}` : `Upload ${name}`}</button>
+        ${current ? html`<button class="btn btn--danger" type="submit" name="action" value="remove">Remove it</button>` : ''}
+      </p>
+    </form>`;
+}
+
 /** The band-detail fields shared by registration and band settings. */
 function bandFields(values, errors) {
   return html`
-    ${field({ name: 'bandcampUrl', label: 'Bandcamp URL', value: values.bandcampUrl, error: errors.bandcampUrl, attrs: { placeholder: 'https://yourband.bandcamp.com/', maxlength: LIMITS.url, inputmode: 'url' } })}
+    ${field({ name: 'bandcampUrl', label: 'Bandcamp or Subvert URL', value: values.bandcampUrl, error: errors.bandcampUrl, hint: 'Where people can buy your music: yourband.bandcamp.com or your subvert.fm page. It goes on your blog.', attrs: { placeholder: 'https://yourband.bandcamp.com/', maxlength: LIMITS.url, inputmode: 'url' } })}
     ${field({ name: 'websiteUrl', label: 'Website URL', value: values.websiteUrl, error: errors.websiteUrl, attrs: { placeholder: 'https://', maxlength: LIMITS.url, inputmode: 'url' } })}
     ${field({ name: 'formed', label: 'Formation date', value: values.formed, error: errors.formed, hint: 'Roughly is fine. A year, or “summer 1994”.', attrs: { maxlength: LIMITS.formed } })}
     ${field({ name: 'locality', label: 'Current locality', value: values.locality, error: errors.locality, attrs: { placeholder: 'City, State / Country', maxlength: LIMITS.locality } })}
@@ -381,7 +430,9 @@ export function bandSettingsPage(c, { band, values, errors, saved }) {
           <button class="btn btn--primary" type="submit">Save settings</button>
           <a href="/${band.slug}/">Cancel</a>
         </p>
-      </form>`,
+      </form>
+
+      ${bannerForm({ kind: 'band', owner: band.slug, banner: band.banner, action: `/${band.slug}/bandner`, error: errors.banner })}`,
   });
 }
 
@@ -392,7 +443,7 @@ const STATUS_NOTE = { pending: 'a human is looking', approved: 'it’s live', re
 /** "s…@example.com" — enough to recognise your own address, no more. */
 const maskEmail = (email) => String(email).replace(/^(.)[^@]*/, '$1…');
 
-export function mePage(c, { bands, registrations, fanStats, mateCounts, subscribedCount, justRegistered, fanNameError, fanNameTried }) {
+export function mePage(c, { bands, registrations, fanStats, mateCounts, subscribedCount, banner, bannerError, justRegistered, fanNameError, fanNameTried }) {
   const user = c.get('user');
   const newest = registrations[0];
   return layout(c, {
@@ -417,6 +468,15 @@ export function mePage(c, { bands, registrations, fanStats, mateCounts, subscrib
           <a href="/fan/${user.fanName}">View your public profile</a>
         </p>
       </form>
+
+      ${bannerForm({ kind: 'fan', owner: user.uid, banner, action: '/me/fandner', error: bannerError })}
+
+      <h2 class="subhead">Your albums</h2>
+      <p>
+        <a class="btn btn--small" href="/fan/${user.fanName}#shelf">Your self-shelf</a>
+        <a class="btn btn--small" href="/me/top">Albums of the year</a>
+        <span class="small muted">Shelve records from Bandcamp or Subvert; in December, post your top 10 to 20.</span>
+      </p>
 
       <h2 class="subhead">Your feed</h2>
       <p>
@@ -490,11 +550,17 @@ export function mePage(c, { bands, registrations, fanStats, mateCounts, subscrib
   });
 }
 
-export function fanPage(c, { fan, claps, comments, fanStats, bandNames, mates, mateTotal, relationship, sharesAMate, canTafloc }) {
+export function fanPage(c, {
+  fan, claps, comments, fanStats, bandNames, mates, mateTotal, relationship, sharesAMate, canTafloc,
+  shelf, topLists, openYear, shelfError, shelfTried,
+}) {
+  const isSelf = c.get('user')?.uid === fan.uid;
   const bandName = (slug) => bandNames.get(slug) || slug;
   return layout(c, {
     title: `${fan.fanName} — bandter.org`,
     pageClass: 'page-fan',
+    hue: hueOf(fan.fanName),
+    banner: fanBanner(fan),
     strip: siteTabs(),
     main: html`
       <h1 class="pagehead">${avatar(fan.fanName, { small: true })} ${fan.fanName} <small>&mdash; superfan</small></h1>
@@ -504,6 +570,7 @@ export function fanPage(c, { fan, claps, comments, fanStats, bandNames, mates, m
         <tr><th scope="row">Claps given</th><td><strong>${fanStats.clapTotal}</strong> across ${plural(fanStats.clapCount, 'entry', 'entries')}</td></tr>
         <tr><th scope="row">Comments</th><td><strong>${fanStats.commentCount}</strong></td></tr>
         <tr><th scope="row">Crowdmates</th><td><strong>${mateTotal}</strong></td></tr>
+        <tr><th scope="row">Self-shelf</th><td><a href="#shelf"><strong>${shelf.length}</strong> ${shelf.length === 1 ? 'album' : 'albums'}</a></td></tr>
       </table>
 
       ${relationship === 'mates'
@@ -512,6 +579,9 @@ export function fanPage(c, { fan, claps, comments, fanStats, bandNames, mates, m
           ? extended(`${fan.fanName} is in your extended network`)
           : ''}
       ${crowdmateControl(c, fan, relationship, { canTafloc })}
+
+      ${topListsTeaser({ fan, lists: topLists, isSelf, openYear })}
+      ${shelfSection({ fan, shelf, isSelf, error: shelfError, tried: shelfTried })}
 
       <h2 class="subhead" id="crowdmates">Crowdmates (${mateTotal})</h2>
       ${mates.length
@@ -569,7 +639,7 @@ function linksBox(band) {
   return box(
     'Links',
     html`<ul class="contact-grid">
-      ${band.bandcampUrl ? html`<li><a href="${band.bandcampUrl}" rel="noopener nofollow">Bandcamp</a></li>` : ''}
+      ${band.bandcampUrl ? html`<li><a href="${band.bandcampUrl}" rel="noopener nofollow">${musicSourceName(band.bandcampUrl)}</a></li>` : ''}
       ${band.websiteUrl ? html`<li><a href="${band.websiteUrl}" rel="noopener nofollow">Website</a></li>` : ''}
       <li><a href="/${band.slug}/feed.xml">Atom feed</a></li>
       <li><a href="${siteUrl('bestof', '/')}">Best of</a></li>
@@ -888,8 +958,8 @@ function shareTags(band, entry) {
 <meta property="og:title" content="${entry.title} — ${band.name}">
 <meta property="og:description" content="${about}">
 <meta property="og:url" content="${siteUrl('main', `/${band.slug}/${entry.slug}`)}">
-${urls?.preview
-  ? html`<meta property="og:image" content="${siteUrl('main', urls.preview)}">
+${urls?.preview || entry.setlist?.trim()
+  ? html`<meta property="og:image" content="${siteUrl('main', urls?.preview || `/${band.slug}/${entry.slug}/setlist.png`)}">
 <meta name="twitter:card" content="summary_large_image">`
   : ''}`;
 }
@@ -929,7 +999,11 @@ export function entryPage(c, { band, entry, comments, myClaps, canEdit, canClap,
           ? html`<p class="entry__edited">Edited ${stamp(entry.updatedAt)} &mdash; <a href="${url}/history">view history (${plural(entry.version, 'version')})</a></p>`
           : ''}
 
-        ${setlistSheet(entry.setlist)}
+        ${setlistSheet(entry.setlist, isDraft ? null : {
+          url: `${url}/setlist.png`,
+          filename: `${band.slug}-${entry.showDate}-setlist.png`,
+          title: `${band.name}: ${entry.title}`,
+        })}
 
         ${entry.body
           ? html`<h2 class="sectionhead" id="banter-h">Banter</h2>

@@ -3,6 +3,7 @@
 
 import { bandSlugProblem, shortlinkProblem } from './slug.js';
 import { isShowDate } from './dates.js';
+import { musicSource } from './albums.js';
 
 export const LIMITS = {
   bandName: 80,
@@ -56,6 +57,10 @@ export function cleanBandDetails(form) {
   };
 
   if (!values.name) errors.name = 'Your band needs a name.';
+  // The music link is specifically for Bandcamp or Subvert; anything else belongs under Website.
+  if (values.bandcampUrl && !errors.bandcampUrl && !musicSource(values.bandcampUrl)) {
+    errors.bandcampUrl = 'That isn’t a Bandcamp or Subvert address. Use yourband.bandcamp.com or your subvert.fm page; other sites go under Website.';
+  }
 
   const count = str(form.memberCount, 6);
   if (count) {

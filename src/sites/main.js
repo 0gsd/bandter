@@ -9,6 +9,13 @@ import * as commentsDb from '../data/comments.js';
 import * as usersDb from '../data/users.js';
 import * as subsDb from '../data/subscriptions.js';
 import * as fliersDb from '../data/fliers.js';
+import { lookupAlbum, readCover } from '../data/albums.js';
+import * as shelfDb from '../data/shelf.js';
+import * as listsDb from '../data/year-lists.js';
+import * as bannersDb from '../data/banners.js';
+import { renderSetlistSquare } from '../lib/setlist-square.js';
+import { parseSetlist } from '../lib/markdown.js';
+import { hueOf } from '../views/common.js';
 import { crowdmates, billmates, suggesters, applyMateAction, DECLINES_BEFORE_TAFLOC } from '../data/mates.js';
 import * as suggestionsDb from '../data/suggestions.js';
 import { cached } from '../lib/cache.js';
@@ -21,6 +28,7 @@ import {
 import { errorPage } from '../views/common.js';
 import * as views from '../views/main.js';
 import { crowdmatesPage, billmatesPage, taflocPage, suggestionsPage } from '../views/mates.js';
+import { topListPage, myTopPage } from '../views/albums.js';
 import { bandFeed } from '../views/feed.js';
 
 const BAND = ':band{[a-z][a-z0-9-]*}';
@@ -100,15 +108,16 @@ export default function mainRoutes(app) {
   };
 
   const mePage = async (c, user, extra = {}, status = 200) => {
-    const [bands, registrations, fanStats, mates, subscribed] = await Promise.all([
+    const [bands, registrations, fanStats, mates, subscribed, me] = await Promise.all([
       bandsDb.bandsForUser(user),
       bandsDb.registrationsForUser(user.uid),
       fanStatsFor(user.uid),
       crowdmates.list(user.uid),
       subsDb.subscribedBands(user.uid),
+      usersDb.getUser(user.uid),
     ]);
     const mateCounts = { mates: mates.mates.length, incoming: mates.incoming.length };
-    return c.html(views.mePage(c, { bands, registrations, fanStats, mateCounts, subscribedCount: subscribed.length, justRegistered: c.req.query('registered') === '1', ...extra }), status);
+    return c.html(views.mePage(c, { bands, registrations, fanStats, mateCounts, subscribedCount: subscribed.length, banner: me?.banner, justRegistered: c.req.query('registered') === '1', ...extra }), status);
   };
 
   app.get('/me', (c) => {
@@ -170,10 +179,14 @@ export default function mainRoutes(app) {
 
   app.get('/fan/:name', async (c) => {
     const fan = await loadFan(c);
-    if (fan instanceof Response) return fan;
+    return fan instanceof Response ? fan : fanProfile(c, fan);
+  });
+
+  /** Render a fan's profile. `extra` carries form errors when re-showing it after a failed add. */
+  async function fanProfile(c, fan, extra = {}, status = 200) {
     const user = c.get('user');
     const isOther = Boolean(user) && user.uid !== fan.uid;
-    const [claps, comments, fanStats, bands, theirs, mine, hiddenFromMe] = await Promise.all([
+    const [claps, comments, fanStats, bands, theirs, mine, hiddenFromMe, shelf, topLists] = await Promise.all([
       clapsDb.clapsByUser(fan.uid),
       commentsDb.commentsByUser(fan.uid),
       fanStatsFor(fan.uid),
@@ -181,6 +194,8 @@ export default function mainRoutes(app) {
       crowdmates.list(fan.uid),
       isOther ? crowdmates.list(user.uid) : null,
       blockedAs(c) && blockedAs(c) !== fan.uid && !user?.isAdmin ? crowdmates.blockersOf(blockedAs(c)) : [],
+      shelfDb.shelfOf(fan.uid),
+      listsDb.listsOf(fan.uid),
     ]);
     const bandNames = new Map(bands.map((b) => [b.slug, b.name]));
 
@@ -197,9 +212,116 @@ export default function mainRoutes(app) {
     }
     const shownMates = theirs.mates.filter((uid) => !hiddenFromMe.includes(uid));
     const mates = await usersDb.getUsers(shownMates.slice(0, 200));
-    return c.html(views.fanPage(c, {
-      fan, claps, comments, fanStats, bandNames, mates, mateTotal: shownMates.length, relationship, sharesAMate, canTafloc,
-    }));
+    return c.html(
+      views.fanPage(c, {
+        fan, claps, comments, fanStats, bandNames, mates, mateTotal: shownMates.length, relationship, sharesAMate, canTafloc,
+        shelf, topLists, openYear: listsDb.openYear(), ...extra,
+      }),
+      status,
+    );
+  }
+
+  /* ---------- albums: the self-shelf and year-end lists ---------- */
+
+  // Cover art we copied when an album was first looked up.
+  app.get('/covers/:file{[a-f0-9]{20}\\.webp}', async (c) => {
+    const data = await readCover(c.req.param('file').slice(0, 20));
+    if (!data) return c.notFound();
+    c.header('Content-Type', 'image/webp');
+    c.header('Cache-Control', 'public, max-age=31536000, immutable');
+    return c.body(data);
+  });
+
+  // Add an album to your own shelf (by Bandcamp/Subvert link), or take one off.
+  app.post('/me/shelf', async (c) => {
+    const user = requireUser(c);
+    if (user instanceof Response) return user;
+    const form = await c.req.parseBody();
+    const mine = `/fan/${user.fanName}`;
+    if (form.action === 'remove') {
+      await shelfDb.removeFromShelf(user.uid, cleanString(form.albumId, 40));
+      return c.redirect(`${mine}#shelf`);
+    }
+    const tried = cleanString(form.url, 300);
+    const found = await lookupAlbum(tried, user.uid);
+    const problem = found.error || (await shelfDb.addToShelf(user.uid, found.album));
+    if (problem) return fanProfile(c, await usersDb.getUser(user.uid), { shelfError: problem, shelfTried: tried }, 400);
+    return c.redirect(`${mine}#shelf-${found.album.year}`);
+  });
+
+  /** The signed-in fan's year-end lists page. */
+  async function myTop(c, user, extra = {}, status = 200) {
+    const openYear = listsDb.openYear();
+    const all = await listsDb.listsOf(user.uid);
+    return c.html(
+      myTopPage(c, {
+        openYear,
+        list: all.find((l) => l.year === openYear) || null,
+        past: all.filter((l) => l.year !== openYear),
+        ...extra,
+      }),
+      status,
+    );
+  }
+
+  app.get('/me/top', (c) => {
+    const user = requireUser(c);
+    return user instanceof Response ? user : myTop(c, user);
+  });
+
+  // Everything you can do to a year's list. All but "delete" only work in that December.
+  app.post('/me/top/:year{[0-9]{4}}', async (c) => {
+    const user = requireUser(c);
+    if (user instanceof Response) return user;
+    const year = Number(c.req.param('year'));
+    const form = await c.req.parseBody();
+    const id = cleanString(form.albumId, 40);
+    let problem = null;
+    let tried = '';
+    switch (form.action) {
+      case 'start':
+        problem = await listsDb.startList(user.uid, year, form.ranked !== '0');
+        break;
+      case 'ranked':
+        problem = await listsDb.setRanked(user.uid, year, form.ranked !== '0');
+        break;
+      case 'add': {
+        tried = cleanString(form.url, 300);
+        // Don't spend a lookup on a list that can't take it.
+        if (!listsDb.isOpen(year)) { problem = `The ${year} list is locked.`; break; }
+        const found = await lookupAlbum(tried, user.uid);
+        problem = found.error || (await listsDb.addAlbum(user.uid, year, found.album));
+        break;
+      }
+      case 'remove':
+        problem = await listsDb.removeAlbum(user.uid, year, id);
+        break;
+      case 'up':
+      case 'down':
+        problem = await listsDb.moveAlbum(user.uid, year, id, form.action === 'up' ? -1 : 1);
+        break;
+      case 'post':
+        problem = await listsDb.postList(user.uid, year);
+        break;
+      case 'delete':
+        await listsDb.deleteList(user.uid, year);
+        break;
+      default:
+        problem = 'Unknown action.';
+    }
+    if (problem) return myTop(c, user, { error: problem, tried: form.action === 'add' ? tried : '' }, 400);
+    return c.redirect('/me/top#list');
+  });
+
+  // A fan's list for one year. Public once posted; before that only they can see it.
+  app.get('/fan/:name/top/:year{[0-9]{4}}', async (c) => {
+    const fan = await loadFan(c);
+    if (fan instanceof Response) return fan;
+    const year = Number(c.req.param('year'));
+    const list = await listsDb.getList(fan.uid, year);
+    const isSelf = c.get('user')?.uid === fan.uid;
+    if (!list || (!list.posted && !isSelf)) return c.html(errorPage(c, { status: 404 }), 404);
+    return c.html(topListPage(c, { fan, list, isSelf, open: listsDb.isOpen(year) }));
   });
 
   /* ---------- crowdmates: fan ↔ fan ---------- */
@@ -814,6 +936,96 @@ export default function mainRoutes(app) {
     else if (form.action === 'reject') await entriesDb.answerBill(host, slug, band.slug, false);
     else if (form.action === 'leave') await entriesDb.removeFromBill(host, slug, band.slug).catch(() => {});
     return c.redirect(`/${band.slug}/billmates#bills`);
+  });
+
+  /* ---------- banners: a band's "bandner", a fan's "fandner" ---------- */
+
+  // The banner images themselves. Public, and cacheable for good (new upload, new id).
+  app.get('/uploads/banner/:kind/:owner/:id/:which', async (c) => {
+    const { kind, owner, id, which } = c.req.param();
+    const found = await bannersDb.readBanner(kind, owner, id, which);
+    if (!found) return c.notFound();
+    c.header('Content-Type', found.contentType);
+    c.header('Cache-Control', 'public, max-age=31536000, immutable');
+    return c.body(found.data);
+  });
+
+  /**
+   * Handle a banner form: a new picture, the glitch switch, or removal.
+   * Returns a message if the upload was refused.
+   */
+  async function saveBanner(kind, owner, current, form) {
+    if (!bannersDb.bannersEnabled()) return 'Uploads are switched off on this server.';
+    if (form.action === 'remove') {
+      await bannersDb.removeBanner(kind, owner, current);
+      return null;
+    }
+    const glitch = form.glitch === '1';
+    const file = form.banner;
+    if (file instanceof File && file.size > 0) return bannersDb.uploadBanner(kind, owner, file, glitch, current);
+    if (!current?.id) return 'Choose a picture first.';
+    await bannersDb.setBannerGlitch(kind, owner, current, glitch);
+    return null;
+  }
+
+  app.post(`/${BAND}/bandner`, async (c) => {
+    const loaded = await loadBand(c, { mustEdit: true });
+    if (loaded instanceof Response) return loaded;
+    const { band } = loaded;
+    const problem = await saveBanner('band', band.slug, band.banner, await c.req.parseBody());
+    bandsDb.forgetDirectoryCache();
+    if (problem) {
+      return c.html(views.bandSettingsPage(c, { band, values: null, errors: { banner: problem }, saved: false }), 400);
+    }
+    return c.redirect(`/${band.slug}/settings?saved=1#bandner`);
+  });
+
+  app.post('/me/fandner', async (c) => {
+    const user = requireUser(c);
+    if (user instanceof Response) return user;
+    const me = await usersDb.getUser(user.uid);
+    const problem = await saveBanner('fan', user.uid, me.banner, await c.req.parseBody());
+    if (problem) return mePage(c, user, { bannerError: problem }, 400);
+    return c.redirect('/me#fandner');
+  });
+
+  /* ---------- the setlist as a square picture, to share or download ---------- */
+
+  // Rendering is quick but not free, so keep the last few (keyed by what's on them).
+  const squares = new Map();
+
+  app.get(`/${BAND}/${ENTRY}/setlist.png`, async (c) => {
+    const loaded = await loadEntry(c);
+    if (loaded instanceof Response) return loaded;
+    const { band, entry } = loaded;
+    const setlist = parseSetlist(entry.setlist);
+    if (!setlist.length) return c.html(errorPage(c, { status: 404 }), 404);
+
+    const names = new Map((await bandsDb.listApprovedBands()).map((b) => [b.slug, b.name]));
+    const show = {
+      bandName: band.name,
+      title: entry.title,
+      showDate: entry.showDate,
+      venue: entry.venue,
+      city: entry.city,
+      withBands: (entry.bill || []).map((slug) => names.get(slug)).filter(Boolean),
+      setlist,
+      hue: hueOf(band.slug),
+      address: `bandter.org/${band.slug}/${entry.shortlink || entry.slug}`,
+    };
+    const key = JSON.stringify(show);
+    let png = squares.get(key);
+    if (!png) {
+      png = await renderSetlistSquare(show);
+      if (squares.size >= 30) squares.delete(squares.keys().next().value);
+      squares.set(key, png);
+    }
+    c.header('Content-Type', 'image/png');
+    c.header('Cache-Control', entry.status === 'published' ? 'public, max-age=300' : 'private, no-store');
+    if (c.req.query('download') === '1') {
+      c.header('Content-Disposition', `attachment; filename="${band.slug}-${entry.showDate}-setlist.png"`);
+    }
+    return c.body(png);
   });
 
   /* ---------- fliers ---------- */

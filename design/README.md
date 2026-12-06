@@ -177,6 +177,46 @@ CSS draws the two displaced glitch slices from it. Without it the title just has
 no slices. The band tagline is fixed copy in the mockups; there is no per-band
 tagline field.
 
+#### Fan banners and uploaded banners
+
+Not in the mockups; added with banner uploads. Three more classes go on the
+same `<header class="banner …">`:
+
+| Class | Meaning |
+| --- | --- |
+| `banner--fan` | A fan's profile banner. A sibling of `banner--band`: the same default art, mirrored, a little lower (160px), with a smaller name. Takes `--band-hue` from the wrap like a band's. Same kicker / title / tagline markup. |
+| `banner--custom` | The banner shows an uploaded picture instead of the default art. Needs `style="--banner-image: url('…')"` on the header. The picture covers the banner (cropped, never stretched), is not hue-rotated, and gets a deeper dark foot so the text stays readable over anything. The banner is taller (240px, 176px on phones) so more of the picture shows. The drips under it turn dark grey. |
+| `banner--glitched` | With `banner--custom`: the picture is the pre-crunched version, so it is drawn `pixelated`. Without this class an uploaded picture is smoothed like a photograph. |
+
+```html
+<header class="banner banner--band banner--custom banner--glitched" style="--banner-image: url('/uploads/…/banner.webp')">
+  …kicker, title, tagline as above…
+</header>
+
+<header class="banner banner--fan">          <!-- add banner--custom [banner--glitched] + the style the same way -->
+  <p class="banner__kicker"><a href="/fan/dana_from_row_3">bandter.org/fan/dana_from_row_3</a></p>
+  <p class="banner__title"><a href="/fan/dana_from_row_3" data-text="dana_from_row_3">dana_from_row_3</a></p>
+  <p class="banner__tagline">superfan</p>
+</header>
+```
+
+- Give `--banner-image` an address that starts with `/` or `https:`. A relative
+  one is resolved against the stylesheet, not the page.
+- The pictures come from `makeBanner()` in `src/lib/banner-image.js`. It stores
+  them at `BANNER`: **1440x480, ratio 3:1**; ask people for a 3:1 picture. The
+  banner itself runs from about 5:1 (desktop) to under 2:1 (a phone with a
+  wrapped name), so a desktop trims the top and bottom of the picture and a
+  phone trims the sides: anything important belongs in the middle.
+- `makeBanner()` also returns `glitchedSmall`, the glitched picture at 240x80.
+  Browsers only honour `pixelated` when a picture is enlarged, so the 1440px
+  glitched file goes soft on a 1x desktop screen (it is shrunk to 998px) while
+  the small one is sharp on every screen. Same classes for both.
+
+The square setlist picture (`src/lib/setlist-square.js`) is a small copy of a
+band page drawn with the same textures. Its text cannot use the system fonts
+this stylesheet names (the server has none), so it carries stand-ins from npm:
+Anton for Impact, Courier Prime for Courier New, Gelasio for Georgia.
+
 ### Strip: tabs or crumbs
 
 Directly under the banner. Site pages get tabs, band pages get a breadcrumb path

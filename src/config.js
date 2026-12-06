@@ -35,7 +35,7 @@ export const config = {
    */
   cookieSecret: env.COOKIE_SECRET || '',
 
-  /** Cloud Storage bucket for show fliers. Empty turns flier uploads off. */
+  /** Private Cloud Storage bucket for uploads (fliers, banners, album covers). Empty turns them off. */
   flierBucket: env.FLIER_BUCKET || '',
 
   /** Set when running against the Firebase Auth emulator. */

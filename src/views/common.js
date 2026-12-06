@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { html, raw } from 'hono/html';
 import { config, siteUrl } from '../config.js';
 import { loginUrl } from '../auth.js';
+import { bannerUrl } from '../data/banners.js';
 
 export { html, raw };
 
@@ -90,13 +91,38 @@ export function crumbs(items, { band = false } = {}) {
     </nav>`;
 }
 
-/** The banner at the top of a band's pages. */
+/**
+ * Attributes that put an owner's own picture on a banner, if they have one:
+ * the extra classes and the --banner-image custom property (see design/README.md).
+ */
+function customBanner(kind, owner, banner) {
+  const url = bannerUrl(kind, owner, banner);
+  if (!url) return { classes: '', style: '' };
+  return {
+    classes: ` banner--custom${banner.glitch ? ' banner--glitched' : ''}`,
+    style: raw(` style="--banner-image: url('${url}')"`), // url is built from a slug/uid and a random id: nothing to escape
+  };
+}
+
+/** The banner at the top of a band's pages: its bandner if it has one, the tinted default if not. */
 export function bandBanner(band) {
+  const custom = customBanner('band', band.slug, band.banner);
   return html`
-    <header class="banner banner--band">
+    <header class="banner banner--band${custom.classes}"${custom.style}>
       <p class="banner__kicker"><a href="/${band.slug}/">bandter.org/${band.slug}/</a></p>
       <p class="banner__title"><a href="/${band.slug}/" data-text="${band.name}">${band.name}</a></p>
       <p class="banner__tagline">Setlists &amp; stage banter, written down before we forget.</p>
+    </header>`;
+}
+
+/** The banner at the top of a fan's pages: their fandner if they have one. */
+export function fanBanner(fan) {
+  const custom = customBanner('fan', fan.uid, fan.banner);
+  return html`
+    <header class="banner banner--fan${custom.classes}"${custom.style}>
+      <p class="banner__kicker"><a href="/fan/${fan.fanName}">bandter.org/fan/${fan.fanName}</a></p>
+      <p class="banner__title"><a href="/fan/${fan.fanName}" data-text="${fan.fanName}">${fan.fanName}</a></p>
+      <p class="banner__tagline">superfan</p>
     </header>`;
 }
 

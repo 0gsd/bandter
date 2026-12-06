@@ -28,6 +28,11 @@ sign-in. There is no build step and no client-side framework.
 /me                       your fan name, your bands, your requests (signed in)
 /me/feed                  newest entries from the bands you subscribe to
 /me/crowdmates            your crowdmates, requests, and where they've clapped and commented
+/me/top                   your albums-of-the-year list (editable in December)
+/fan/<fan-name>/top/<year>   a fan's posted list for that year
+/<band>/<entry>/setlist.png  the setlist as a square picture
+/covers/<id>.webp         album cover thumbnails
+/uploads/banner/…         custom banner images
 /fan/<fan-name>           public fan profile
 /<band>/                  a band's blog (?year=2005, ?page=2)
 /<band>/feed.xml          Atom feed
@@ -99,6 +104,9 @@ goes through `src/data/*` using the Admin SDK.
 | `claps/{entryId}_{uid}` | `value` (1–11) plus entry title/date for profiles | One per fan per entry |
 | `comments/{id}` | `entryId`, `uid`, `fanName`, `body` | Plain text |
 | *(Cloud Storage)* `fliers/{band}/{entry}/{id}/` | `original.<ext>`, `preview.webp` | The entry's `flier` field describes it |
+| `albums/{id}` | `url`, `source`, `title`, `artist`, `year`, `cover` | What we learned from an album's page; fetched once |
+| `shelf/{uid}_{albumId}` | album summary, `addedAt` | A fan's self-shelf |
+| `yearLists/{uid}_{year}` | `ranked`, `posted`, `albums[]` | One top 10–20 list per fan per year |
 | `shortlinks/{band}.{short}` | `band`, `slug` | Keeps an entry's short link unique within its band |
 | `suggestions/{id}` | `band`, `slug`, `section`, `body`, `uid`, `status` | A fan's private note to the band; `open` → `thanked` / `declined` |
 | `subscriptions/{uid}_{band}` | `uid`, `band` | A fan follows a band; feeds `/me/feed` |
@@ -190,6 +198,38 @@ with the same visibility as the entry, so a draft's flier is as private as the d
   cached forever. Replacing or removing a flier deletes the old files.
 - Fliers are not part of the version history, and are used as the link-preview image.
 
+### Albums: the self-shelf and year-end lists
+
+Fans collect albums by pasting a **Bandcamp or Subvert** link. Those two because each
+album page states its own release date (schema.org JSON-LD, Open Graph), which lets the
+server verify the year instead of trusting what someone typed.
+
+- `src/lib/albums.js` checks and tidies the link and reads title, artist, release date
+  and cover out of the page. `src/data/albums.js` does the fetching, fenced in: https
+  only, public host names only (re-checked on every redirect), with a time and size cap
+  and an hourly limit per fan. Each album is fetched once and remembered in
+  `albums/{id}`; a small copy of its cover goes in the uploads bucket.
+- **Self-shelf** (`shelf/{uid}_{albumId}`): shown on the fan's profile, newest release
+  year first.
+- **Year-end list** (`yearLists/{uid}_{year}`): 10 to 20 albums released that year, ranked
+  or unranked. It can only be made and changed during that December, New York time
+  (`src/lib/clock.js`); posting makes it public; on January 1 it locks for good. The
+  whole list can be deleted at any time, but a locked year can't be redone.
+
+If a site answers with a robot check (Subvert did at the time of writing), the lookup
+says so and adds nothing.
+
+### Banners and the setlist square
+
+- A band's **bandner** and a fan's **fandner** are custom banners. `src/lib/banner-image.js`
+  crops any upload to the banner shape around its most interesting part, enlarging small
+  pictures, and also makes a glitched-out twin; both are stored, so the glitch is a
+  switch (`banner: { id, glitch }` on the band or user document).
+- `/<band>/<entry>/setlist.png` renders the setlist as a 1080×1080 picture
+  (`src/lib/setlist-square.js`): two columns when it is long, with the date, venue and
+  the other bands on the bill. It is also the link-preview image for entries with no
+  flier. Text is drawn with fonts shipped in the repo, because the server image has none.
+
 ### Best-of ranking
 
 An entry's rank is its total claps. The best-of page shows the top
@@ -204,7 +244,8 @@ An entry's rank is its total claps. The best-of page shows the top
 
 ## Things deliberately left out (good first projects)
 
-- More images: band avatars and banners, photos inside the banter
+- More images: band avatars, photos inside the banter
+- A site-wide roundup of everyone's albums of the year
 - E-mail notifications when a registration is approved or rejected
 - Threaded comments, comment reporting
 - Hiding TAFLOC'd bands and fans from lists too (front page, best-of), not just their own pages

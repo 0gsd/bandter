@@ -19,7 +19,7 @@ function requestCard(r, fanNames) {
           ${row('Preferred slug', html`<code>${r.slug}</code>`)}
           ${row('Requested by', html`${r.requesterEmail}${fan ? html` <span class="small muted">(fan: <a href="${siteUrl('main', `/fan/${fan}`)}">${fan}</a>)</span>` : ''}`)}
           ${row('Submitted', html`<time datetime="${iso(r.createdAt)}">${stamp(r.createdAt)}</time>`)}
-          ${row('Bandcamp URL', link(r.bandcampUrl))}
+          ${row('Bandcamp / Subvert', link(r.bandcampUrl))}
           ${row('Website URL', link(r.websiteUrl))}
           ${row('Formation date', r.formed)}
           ${row('Current locality', r.locality)}

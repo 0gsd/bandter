@@ -13,5 +13,9 @@ export const auth = getAuth(app);
 export const db = getFirestore(app);
 db.settings({ ignoreUndefinedProperties: true });
 
-/** The bucket fliers live in, or null when uploads are turned off. */
-export const flierBucket = config.flierBucket ? getStorage(app).bucket(config.flierBucket) : null;
+/**
+ * The private bucket that holds everything people upload or that we copy in:
+ * show fliers, banners, album covers. Null when uploads are turned off.
+ * (The setting is still called FLIER_BUCKET, after its first tenant.)
+ */
+export const uploadsBucket = config.flierBucket ? getStorage(app).bucket(config.flierBucket) : null;

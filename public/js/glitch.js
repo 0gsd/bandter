@@ -135,6 +135,24 @@
 
   /* ---- 4. Occasional twitch ---------------------------------------------- */
 
+  // Share buttons for pictures (the setlist square): shown only where the
+  // browser can share a file, which is mostly phones. Everyone gets "Download".
+  each('[data-share-image]', document, function (button) {
+    if (!navigator.share || !navigator.canShare) return;
+    var probe = new File([''], 'x.png', { type: 'image/png' });
+    if (!navigator.canShare({ files: [probe] })) return;
+    button.hidden = false;
+    button.addEventListener('click', function () {
+      fetch(button.getAttribute('data-share-image'))
+        .then(function (res) { return res.blob(); })
+        .then(function (blob) {
+          var file = new File([blob], button.getAttribute('data-share-name') || 'setlist.png', { type: 'image/png' });
+          return navigator.share({ files: [file], title: button.getAttribute('data-share-title') || '', url: location.href.split('#')[0] });
+        })
+        .catch(function () { /* cancelled, or not allowed: the download link is right there */ });
+    });
+  });
+
   // Lightbox: the full-size flier is a :target and needs no script, but Esc
   // should close it like everywhere else.
   document.addEventListener('keydown', function (e) {

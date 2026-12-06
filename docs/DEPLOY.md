@@ -19,17 +19,21 @@ npx firebase deploy --only firestore --project <project-id>
 
 ## One-time setup for a new project
 
-These are the steps that were used to create the production project. Replace `bandter`
-with your project id and `bandter.org` with your domain.
+Set these two first; every command below can then be pasted as it is.
+
+```bash
+export PROJECT=your-project-id     # the Google Cloud / Firebase project
+export DOMAIN=example.org          # the apex domain the site will live on
+```
 
 1. **Project and APIs**
 
    ```bash
-   gcloud projects create bandter
-   gcloud billing projects link bandter --billing-account <ACCOUNT_ID>
+   gcloud projects create $PROJECT
+   gcloud billing projects link $PROJECT --billing-account <ACCOUNT_ID>
    gcloud services enable run.googleapis.com cloudbuild.googleapis.com \
      artifactregistry.googleapis.com firestore.googleapis.com firebase.googleapis.com \
-     identitytoolkit.googleapis.com --project bandter
+     identitytoolkit.googleapis.com --project $PROJECT
    ```
 
 2. **Firebase and Firestore**
@@ -39,22 +43,22 @@ with your project id and `bandter.org` with your domain.
    `.env.prod`. Then:
 
    ```bash
-   gcloud firestore databases create --location=nam5 --project bandter
-   npx firebase deploy --only firestore --project bandter
+   gcloud firestore databases create --location=nam5 --project $PROJECT
+   npx firebase deploy --only firestore --project $PROJECT
    ```
 
 3. **Google sign-in**
 
    Firebase console → Authentication → Sign-in method → enable **Google**. Under
-   Settings → Authorized domains, add `login.bandter.org`.
+   Settings → Authorized domains, add `login.$DOMAIN`.
 
 4. **Service account for the server**
 
    ```bash
-   gcloud iam service-accounts create bandter-web --project bandter
+   gcloud iam service-accounts create bandter-web --project $PROJECT
    for role in roles/datastore.user roles/firebaseauth.admin; do
-     gcloud projects add-iam-policy-binding bandter \
-       --member serviceAccount:bandter-web@bandter.iam.gserviceaccount.com --role $role
+     gcloud projects add-iam-policy-binding $PROJECT \
+       --member serviceAccount:bandter-web@$PROJECT.iam.gserviceaccount.com --role $role
    done
    ```
 
@@ -62,22 +66,23 @@ with your project id and `bandter.org` with your domain.
    build account needs the builder role:
 
    ```bash
-   gcloud projects add-iam-policy-binding bandter \
+   gcloud projects add-iam-policy-binding $PROJECT \
      --member serviceAccount:<PROJECT_NUMBER>-compute@developer.gserviceaccount.com \
      --role roles/cloudbuild.builds.builder
    ```
 
-5. **Bucket for fliers**
+5. **Bucket for uploads** (fliers, banners, album covers)
 
    ```bash
-   gcloud storage buckets create gs://bandter-fliers --project bandter --location us-central1 \
+   gcloud storage buckets create gs://$PROJECT-uploads --project $PROJECT --location us-central1 \
      --uniform-bucket-level-access --public-access-prevention
-   gcloud storage buckets add-iam-policy-binding gs://bandter-fliers \
-     --member serviceAccount:bandter-web@bandter.iam.gserviceaccount.com --role roles/storage.objectAdmin
+   gcloud storage buckets add-iam-policy-binding gs://$PROJECT-uploads \
+     --member serviceAccount:bandter-web@$PROJECT.iam.gserviceaccount.com --role roles/storage.objectAdmin
    ```
 
-   Put the bucket's name in `.env.prod` as `FLIER_BUCKET`. It stays private; the server
-   serves the files. Leave `FLIER_BUCKET` empty to run without flier uploads.
+   Put the bucket's name in `.env.prod` as `FLIER_BUCKET` (the name is historical: it
+   holds every kind of upload). It stays private; the server serves the files. Leave it
+   empty to run without uploads.
 
 6. **First deploy**
 
@@ -99,7 +104,7 @@ with your project id and `bandter.org` with your domain.
    Verify the domain for your Google account, then map each host to the service:
 
    ```bash
-   for host in bandter.org www.bandter.org login.bandter.org admin.bandter.org bestof.bandter.org; do
+   for host in $DOMAIN www.$DOMAIN login.$DOMAIN admin.$DOMAIN bestof.$DOMAIN; do
      gcloud beta run domain-mappings create --service bandter --domain $host --region us-central1
    done
    ```

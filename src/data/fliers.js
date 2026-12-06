@@ -20,7 +20,7 @@
 
 import { randomBytes } from 'node:crypto';
 import sharp from 'sharp';
-import { flierBucket } from '../firebase.js';
+import { uploadsBucket as flierBucket } from '../firebase.js';
 
 export const FLIER_MAX_BYTES = 15 * 1024 * 1024;
 export const FLIER_ACCEPT = '.jpg,.jpeg,.png,.gif,.webp,.avif,.tif,.tiff,.svg,.pdf';

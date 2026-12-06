@@ -6,12 +6,12 @@
  */
 export const RESERVED_SLUGS = new Set([
   'about', 'admin', 'api', 'archive', 'assets', 'auth', 'band', 'bands', 'bandter',
-  'bestof', 'best-of', 'billmates', 'blog', 'claps', 'comments', 'contact', 'crowdmates', 'css', 'dashboard',
+  'bestof', 'best-of', 'billmates', 'blog', 'claps', 'comments', 'contact', 'covers', 'crowdmates', 'css', 'dashboard',
   'drafts', 'edit', 'fan', 'fans', 'faq', 'favicon', 'feed', 'flier', 'fliers', 'help', 'home', 'img',
   'index', 'js', 'legal', 'login', 'logout', 'me', 'new', 'next', 'null', 'post', 'posts',
-  'privacy', 'random', 'register', 'robots', 'rss', 'search', 'session', 'settings', 'signin',
+  'privacy', 'random', 'register', 'robots', 'rss', 'search', 'session', 'settings', 'shelf', 'signin',
   'signout', 'signup', 'sitemap', 'static', 'superfan', 'superfans', 'support',
-  'terms', 'undefined', 'user', 'users', 'www',
+  'terms', 'top', 'undefined', 'uploads', 'user', 'users', 'www',
 ]);
 
 /** Lower-case, strip accents, turn anything that isn't a-z/0-9 into single dashes. */

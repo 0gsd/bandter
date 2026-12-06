@@ -239,6 +239,51 @@ body::before {
   background-image: url(../img/banner-band.png);
   filter: hue-rotate(calc(var(--band-hue) * 1deg)) saturate(1.3);
 }
+/* A fan's banner: the band art seen from the other side of the barrier
+   (mirrored), a little lower, with a smaller name. Takes --band-hue like a
+   band's. The drips under it are mirrored to match. */
+.banner--fan { min-height: 160px; }
+.banner--fan::before {
+  background-image: url(../img/banner-band.png);
+  filter: hue-rotate(calc(var(--band-hue) * 1deg)) saturate(1.3);
+  transform: scaleX(-1);
+}
+.banner--fan .banner__title { font-size: 54px; }
+.banner--fan + .strip::before {
+  background-image: url(../img/melt-band.png);
+  filter: hue-rotate(calc(var(--band-hue) * 1deg)) saturate(1.3);
+  transform: scaleX(-1);
+}
+
+/* An uploaded banner (src/lib/banner-image.js makes them, 1440x480, 3:1):
+   <header class="banner banner--band banner--custom" style="--banner-image: url(...)">.
+   The picture covers the banner and is cropped, never stretched: a desktop
+   trims its top and bottom, a phone its sides. No hue-rotate (it is their
+   picture, not our art). The banner stands a little taller so more of it
+   shows, and the dark foot is deeper so the kicker, name and tagline stay
+   readable over anything, a white photo included. */
+.banner--custom { min-height: 240px; }
+.banner.banner--custom::before {
+  background: var(--banner-image) 50% 50% / cover no-repeat;
+  filter: none; transform: none;
+  image-rendering: auto;                 /* a photograph: let the browser smooth it */
+}
+/* ...unless it is the glitched version, whose 6px blocks should stay hard */
+.banner.banner--glitched::before { image-rendering: pixelated; }
+.banner--custom::after {
+  background:
+    linear-gradient(to top, rgba(8,3,20,.88), rgba(8,3,20,.62) 40%, rgba(8,3,20,.14) 80%, rgba(8,3,20,0)),
+    repeating-linear-gradient(to bottom, rgba(0,0,0,.2) 0 1px, transparent 1px 4px);
+}
+.banner--custom .banner__title a { text-shadow: 3px 0 0 var(--hot), -3px 0 0 var(--cyan), 0 4px 0 #000, 0 0 16px rgba(0,0,0,.85); }
+.banner--custom .banner__tagline { text-shadow: 0 1px 0 #000, 0 0 6px #000, 0 0 12px #000; }
+/* The drips were cut from the default art's bottom edge. Under somebody's own
+   picture they keep their shapes but lose its colours: what melts off a
+   custom banner is its dark foot. */
+.banner--custom + .strip::before {
+  background-image: url(../img/melt-band.png);
+  filter: grayscale(1) brightness(.4); transform: none;
+}
 
 .banner__kicker {
   align-self: flex-start; margin: 0 0 8px; padding: 1px 7px;
@@ -902,6 +947,42 @@ del.diff__line::before { content: "\2212\00a0"; }
 /* "with Band A, Band B": the other bands on a show's bill, under the title. */
 .entry__bill { margin: 2px 0 8px; font: bold 13px/1.4 var(--font-head); }
 
+/* Small bits for the banner upload form and the setlist share row. */
+.banner-current img { display: block; width: 100%; max-width: 640px; height: auto; border: 1px solid #000; box-shadow: 3px 3px 0 var(--hot), -2px -2px 0 var(--cyan); image-rendering: auto; }
+.banner-current--glitched img { image-rendering: pixelated; }
+.setlist-share { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; }
+
+/* Albums: the self-shelf grid, the ranked year-end list, and the pop-up form. */
+.albums { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 16px 12px; list-style: none; margin: 0 0 1.4em; padding: 0 !important; }
+.album { min-width: 0; font: 11px/1.35 var(--font-body); overflow-wrap: break-word; }
+.album > a { display: block; text-decoration: none; }
+.album > a:hover, .album > a:focus-visible { background: none; }
+.album > a:hover .album__cover, .album > a:focus-visible .album__cover { outline: 3px solid var(--acid); }
+.album__cover { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; background: var(--paper-dim); border: 1px solid #000; box-shadow: 3px 3px 0 var(--hot), -2px -2px 0 var(--cyan); image-rendering: auto; }
+.album__cover--blank { display: flex; align-items: center; justify-content: center; background: var(--logo-night) url("../img/crunch-gray.png") 0 0 / 256px; background-blend-mode: screen; color: #fff; font: 44px/1 var(--font-loud); text-shadow: 2px 2px 0 var(--hot), -2px -2px 0 var(--cyan); }
+.album__title { display: block; margin-top: 7px; font-weight: bold; color: var(--link); text-decoration: underline; }
+.album__artist { display: block; color: var(--ink-soft); }
+.album__source { display: inline-block; margin-top: 2px; padding: 0 4px; background: var(--ink); color: var(--acid); font: bold 9px/1.6 var(--font-body); text-transform: uppercase; letter-spacing: 1px; }
+
+.toplist { list-style: none; margin: 0 0 1.4em; padding: 0 !important; }
+.toplist__row { display: grid; grid-template-columns: 46px 64px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px dotted var(--rule); }
+.toplist__rank { font: 34px/1 var(--font-loud); text-align: right; text-shadow: 2px 2px 0 var(--hot), -2px -2px 0 var(--cyan); }
+.toplist__cover .album__cover { box-shadow: 2px 2px 0 var(--hot), -2px -2px 0 var(--cyan); }
+.toplist__cover .album__cover--blank { font-size: 26px; }
+.toplist__what { min-width: 0; overflow-wrap: break-word; }
+.toplist__controls { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+@media (max-width: 520px) {
+  .toplist__row { grid-template-columns: 34px 48px minmax(0, 1fr); }
+  .toplist__rank { font-size: 26px; }
+  .toplist__controls { grid-column: 1 / -1; justify-content: flex-start; }
+}
+
+/* The pop-up form sits in the same full-screen :target layer as the flier lightbox. */
+.modal__box { position: relative; width: 100%; max-width: 460px; margin: 0; background: var(--paper); border: 1px solid #000; box-shadow: 6px 6px 0 var(--hot), -5px -5px 0 var(--cyan); text-align: left; }
+.modal__box input[type="url"] { width: 100%; }
+.modal--inline { margin: 0 0 1.4em; }
+.modal--inline .modal__box { box-shadow: 4px 4px 0 var(--hot), -3px -3px 0 var(--cyan); }
+
 /* Flier: the show's poster at the top of an entry. Any shape. The actions bar
    fades in on hover or keyboard focus; on touch screens it is always there.
    The full-size view is a :target, so it opens and closes with plain links. */
@@ -1182,7 +1263,9 @@ del.diff__line::before { content: "\2212\00a0"; }
   .col-side { padding: 16px 14px 22px; border-left: 0; border-top: 3px double var(--rule); }
   .banner { min-height: 150px; padding: 16px 14px 14px; }
   .banner::before { background-size: auto 100%; }       /* keep blocks square-ish: crop, don't squash */
+  .banner--custom { min-height: 176px; }                /* an uploaded picture gets a little more room */
   .banner__title { font-size: 44px; }
+  .banner--fan .banner__title { font-size: 38px; }
   .banner--bestof .banner__title { font-size: 54px; }
   .strip { --drip: 9px; padding: 8px 8px 0; }
   .strip::before { background-size: 960px 100%; }

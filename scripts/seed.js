@@ -14,6 +14,9 @@ import * as entriesDb from '../src/data/entries.js';
 import { setClap } from '../src/data/claps.js';
 import { crowdmates, billmates } from '../src/data/mates.js';
 import { subscribe } from '../src/data/subscriptions.js';
+import { addToShelf } from '../src/data/shelf.js';
+import { albumSummary } from '../src/data/albums.js';
+import { albumId } from '../src/lib/albums.js';
 import { prepareFlier, storeFlier, fliersEnabled } from '../src/data/fliers.js';
 
 if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST) {
@@ -150,6 +153,20 @@ async function main() {
   // Subscriptions: fan@example.test follows two bands, so /me/feed has something in it.
   await subscribe(fan.uid, 'wedges');
   await subscribe(fan.uid, 'softlaunch');
+
+  // Albums: made-up records on fan@example.test's self-shelf, and a posted top-10.
+  // (Written straight in: seeding never fetches from Bandcamp or Subvert.)
+  const record = (n, year) => {
+    const url = `https://example.bandcamp.com/album/made-up-record-${n}`;
+    return { id: albumId(url), url, source: 'bandcamp', title: `Made-Up Record No. ${n}`, artist: `The Example ${n}s`, year, cover: false };
+  };
+  const thisYear = new Date().getFullYear();
+  const records = Array.from({ length: 12 }, (_, i) => record(i + 1, i < 10 ? thisYear : thisYear - 1 - (i % 2)));
+  for (const album of records) await addToShelf(fan.uid, album);
+  await db.collection('yearLists').doc(`${fan.uid}_${thisYear}`).set({
+    uid: fan.uid, year: thisYear, ranked: true, posted: true, postedAt: new Date(), createdAt: new Date(),
+    albums: records.slice(0, 10).map(albumSummary),
+  });
 
   console.log(`Seeded. Sign in as ${admin.email}, ${band.email} or ${fan.email} (password: ${DEV_PASSWORD}).`);
 }

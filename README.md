@@ -27,6 +27,15 @@ entries on a scale of 1 to 11, and comment.
 - **Suggestions** let a fan privately point out a fix to a setlist or banter; the band
   answers with Thanks or No Thanks. Entries can also name the **other bands on the bill**,
   once those bands approve.
+- **Self-shelf and albums of the year.** A fan's profile has a shelf of albums, filed by
+  release year. Albums are added by pasting a Bandcamp or Subvert link; the release year
+  is read from the album's own page. Each December a fan can post one top 10 to 20 list
+  of that year's albums, ranked or not, which locks on January 1.
+- **Bandners and fandners.** A band can upload its own banner (a "bandner") for the top of
+  its pages; a fan can upload a "fandner" for their profile. Any picture is cropped to
+  shape, and can optionally be glitched out to match the house style.
+- **Setlist squares.** Any setlist can be downloaded or shared as a square picture with
+  the date, venue and the other bands on the bill.
 - **Subscriptions** let a fan follow bands and read their new entries in one feed.
 - **Crowdmates and billmates** are the two social lists: fans add fans, bands add bands.
   Either side asks, the other accepts. Fans get a private feed of where their crowdmates
