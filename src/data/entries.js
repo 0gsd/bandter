@@ -260,6 +260,15 @@ export async function setFlier(band, slug, flier) {
   entryChanged(band);
 }
 
+/**
+ * Set or remove (null) the entry's recording: a video or audio file hosted
+ * elsewhere (see src/lib/recordings.js). Like the flier, not part of the version history.
+ */
+export async function setRecording(band, slug, recording) {
+  await entries.doc(entryId(band, slug)).update({ recording: recording || null });
+  entryChanged(band);
+}
+
 /* ---------- the bill: other bands that played the same show ---------- */
 //
 // An entry can name the other bands on the bill. Each one has to approve

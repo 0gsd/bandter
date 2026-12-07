@@ -1,9 +1,11 @@
 // admin.bandter.org — approve or reject band registrations, suspend bands,
-// and remove comments. Only accounts listed in ADMIN_EMAILS get in.
+// remove comments, and take down reported recordings. Only accounts listed in ADMIN_EMAILS get in.
 
 import { requireUser } from '../auth.js';
 import * as bandsDb from '../data/bands.js';
 import * as commentsDb from '../data/comments.js';
+import * as entriesDb from '../data/entries.js';
+import * as recordingsDb from '../data/recordings.js';
 import * as usersDb from '../data/users.js';
 import { bandSlugProblem } from '../lib/slug.js';
 import { cleanString, LIMITS } from '../lib/validate.js';
@@ -20,17 +22,18 @@ export default function adminRoutes(app) {
   });
 
   const render = async (c, extra = {}, status = 200) => {
-    const [pending, bands, comments, fanCount] = await Promise.all([
+    const [pending, bands, comments, fanCount, reports] = await Promise.all([
       bandsDb.listRegistrations('pending'),
       bandsDb.listAllBands(),
       commentsDb.recentComments(30),
       usersDb.countUsers(),
+      recordingsDb.allOpen(),
     ]);
     // Show each requester's fan name next to their e-mail.
     const requesters = await Promise.all(pending.map((r) => usersDb.getUser(r.requesterUid)));
     const fanNames = new Map(requesters.filter(Boolean).map((u) => [u.uid, u.fanName]));
     return c.html(
-      adminPage(c, { pending, bands, comments, fanNames, fanCount, notice: c.req.query('done') || '', ...extra }),
+      adminPage(c, { pending, bands, comments, reports, fanNames, fanCount, notice: c.req.query('done') || '', ...extra }),
       status,
     );
   };
@@ -64,6 +67,16 @@ export default function adminRoutes(app) {
     if (!(await bandsDb.getBand(c.req.param('slug')))) return c.html(errorPage(c, { status: 404 }), 404);
     await bandsDb.setBandStatus(c.req.param('slug'), status);
     return done(c, `bandter.org/${c.req.param('slug')}/ is now ${status}.`);
+  });
+
+  // Take a reported recording off its entry (the entry itself stays).
+  app.post('/recordings/remove', async (c) => {
+    const form = await c.req.parseBody();
+    const entry = await entriesDb.getEntry(cleanString(form.band, 40), cleanString(form.slug, 200));
+    if (!entry) return c.html(errorPage(c, { status: 404 }), 404);
+    await entriesDb.setRecording(entry.band, entry.slug, null);
+    await recordingsDb.forgetReports(entry.band, entry.slug);
+    return done(c, `Recording removed from bandter.org/${entry.band}/${entry.slug}`);
   });
 
   app.post('/comments/:id/delete', async (c) => {

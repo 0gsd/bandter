@@ -40,7 +40,7 @@ sign-in. There is no build step and no client-side framework.
 /<band>/drafts            drafts (band admins)
 /<band>/settings          band details and admin e-mails (band admins)
 /<band>/billmates         the band's billmates and requests (band admins)
-/<band>/suggestions       fans' suggestions waiting for the band (band admins)
+/<band>/suggestions       fans' suggestions and recording problem reports (band admins)
 /<band>/<entry>           one entry, its claps and comments
 /<band>/<entry>/edit      edit (band admins)
 /<band>/<entry>/history   every published version, with diffs
@@ -68,7 +68,8 @@ address or like one of the blog's own pages (`new`, `drafts`, …).
 The cookie is `HttpOnly`, `Secure` and `SameSite=Lax`. On top of that, every
 state-changing request must carry an `Origin` header from one of our own hosts; that is
 the CSRF defence. Pages send a strict Content-Security-Policy (only the login site may
-load Google's sign-in scripts).
+load Google's sign-in scripts; only the main site may frame the YouTube and Drive
+players, for show recordings).
 
 **Who can do what**
 
@@ -109,6 +110,7 @@ goes through `src/data/*` using the Admin SDK.
 | `yearLists/{uid}_{year}` | `ranked`, `posted`, `albums[]` | One top 10–20 list per fan per year |
 | `shortlinks/{band}.{short}` | `band`, `slug` | Keeps an entry's short link unique within its band |
 | `suggestions/{id}` | `band`, `slug`, `section`, `body`, `uid`, `status` | A fan's private note to the band; `open` → `thanked` / `declined` |
+| `recordingReports/{entryId}_{uid}` | `band`, `slug`, `recording`, `reason`, `note`, `status` | A fan says the entry's recording won't play or isn't that show; `open` → `cleared` |
 | `subscriptions/{uid}_{band}` | `uid`, `band` | A fan follows a band; feeds `/me/feed` |
 | `crowdmates/{uidA}_{uidB}` | `members`, `status`, `requestedBy` | Fan ↔ fan |
 | `billmates/{slugA}_{slugB}` | `members`, `status`, `requestedBy` | Band ↔ band |
@@ -117,6 +119,11 @@ goes through `src/data/*` using the Admin SDK.
 Counters on the entry (`clapTotal`, `clapCount`, `commentCount`) are updated in the same
 transaction as the clap or comment, so list pages never add anything up. The composite
 indexes the queries need are in `firestore.indexes.json`.
+
+**The emulator does not enforce indexes.** A query that filters on one field and orders
+by, ranges over or sums another passes every test locally and fails on the real database
+until its index is in that file and deployed. When you add such a query, add the index
+in the same change. (Several equality filters on their own need none.)
 
 ### Crowdmates and billmates
 
@@ -197,6 +204,31 @@ with the same visibility as the entry, so a draft's flier is as private as the d
 - Every upload gets a new random id, so a flier's address never changes and can be
   cached forever. Replacing or removing a flier deletes the old files.
 - Fliers are not part of the version history, and are used as the link-preview image.
+
+### Recordings
+
+An entry can link one recording of the show, hosted by the band: a YouTube video (listed
+or unlisted) or a Google Drive video or audio file. Nothing else, and no playlists or
+folders. bandter never stores or proxies the media.
+
+- `src/lib/recordings.js` reads the pasted link down to `{ provider, id, kind }` (plus a
+  YouTube start time) and stores that on the entry's `recording` field. The player's
+  address is always built from the id (`youtube-nocookie.com/embed/…`,
+  `drive.google.com/file/d/…/preview`), never from what was pasted, and those two hosts
+  are the only ones the main site's Content-Security-Policy lets a page frame.
+- A Drive link doesn't say whether the file is video or audio, so the band picks; audio
+  gets a short player instead of a 16:9 one.
+- On save, `checkRecording` asks the service whether other people can play it (YouTube's
+  oEmbed endpoint; a plain request for the Drive file). A private video or an unshared
+  file plays fine for the band, who are signed in to Google, and for nobody else, so the
+  link is still saved but the editor says what to fix. If the service can't be reached,
+  nothing is said.
+- Like the flier, the recording is not part of the version history.
+- **Problem reports.** A signed-in fan can report that the recording won't play or isn't
+  this show, with an optional note: one report per fan per recording. The band sees
+  reports on the entry and in its suggestions inbox and marks them *Sorted*; changing or
+  removing the link deletes the reports about the old one. Site admins see every open
+  report on the admin site and can take the recording off an entry.
 
 ### Albums: the self-shelf and year-end lists
 

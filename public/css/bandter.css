@@ -1014,6 +1014,27 @@ del.diff__line::before { content: "\2212\00a0"; }
 .flier-current { display: flex; align-items: center; gap: 14px; margin: 0 0 8px; }
 .flier-current img { display: block; width: auto; max-width: 140px; height: auto; max-height: 140px; border: 1px solid #000; image-rendering: auto; }
 
+/* Recording: the show's video or audio, played from YouTube or Google Drive in
+   a frame. Video keeps 16:9; audio is a short strip. Under it, the link out and
+   the problem-report form (a <details>, so it stays out of the way). */
+.tape { margin: 0 0 22px; }
+.tape__frame { position: relative; aspect-ratio: 16 / 9; background: #0b0618 url("../img/crunch-gray.png") 0 0 / 256px; border: 1px solid #000; box-shadow: 5px 5px 0 var(--hot), -4px -4px 0 var(--cyan); }
+.tape--audio .tape__frame { aspect-ratio: auto; height: 120px; }
+.tape__frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.tape__foot { margin: 12px 0 4px; }
+.tape__mine { margin: 0 0 4px; }
+.tape__report { margin: 0; font-size: 12px; }
+.tape__report summary { display: inline-block; cursor: pointer; color: var(--link, #00c); text-decoration: underline; list-style: none; }
+.tape__report summary::-webkit-details-marker { display: none; }
+.tape__report[open] { margin-top: 8px; padding: 10px 12px; border: 1px dashed var(--err); background: #fff; }
+.tape__report[open] summary { margin-bottom: 8px; color: var(--ink); font-weight: bold; text-decoration: none; }
+.tape__report input[type="text"] { width: 100%; }
+.tape__report p:last-child { margin-bottom: 0; }
+.tape__reports .comments__list { margin-bottom: 0; }
+.tapetag { display: inline-block; padding: 0 5px; background: #000; color: #fff; border: 1px solid #000; font: bold 9px/1.6 var(--font-body); text-transform: uppercase; letter-spacing: 1px; white-space: nowrap; }
+.tapekind { margin: 6px 0 0; font-size: 12px; }
+.tapekind label { margin-right: 10px; white-space: nowrap; }
+
 /* Tooltip: an element with class "tip" and a data-tip attribute spells it out
    on hover or keyboard focus. Used by the TAFLOC? button. It opens to the left,
    level with the button, so the scrolling table wrapper can't clip it. */
@@ -1317,7 +1338,7 @@ del.diff__line::before { content: "\2212\00a0"; }
 }
 
 @media print {
-  body::before, .navstrip, .strip, .footer, .col-side, .clapometer__form, .comment-form, .mock-note { display: none !important; }
+  body::before, .navstrip, .strip, .footer, .col-side, .clapometer__form, .comment-form, .mock-note, .tape { display: none !important; }
   .wrap { box-shadow: none; border: 0; background: #fff; max-width: none; margin: 0; }
   .banner { min-height: 0; color: #000; background: none; }
   .banner::before, .banner::after { display: none; }

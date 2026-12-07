@@ -1,7 +1,8 @@
-// admin.bandter.org — one page: pending requests, all bands, recent comments.
+// admin.bandter.org — one page: pending requests, all bands, reported recordings, recent comments.
 
 import { siteUrl } from '../config.js';
 import { stamp, iso } from '../lib/dates.js';
+import { REPORT_REASONS } from '../data/recordings.js';
 import { html, layout } from './common.js';
 
 const dash = html`<span class="muted">&mdash;</span>`;
@@ -39,7 +40,7 @@ function requestCard(r, fanNames) {
     </article>`;
 }
 
-export function adminPage(c, { pending, bands, comments, fanNames, fanCount, notice, error }) {
+export function adminPage(c, { pending, bands, comments, reports = [], fanNames, fanCount, notice, error }) {
   const user = c.get('user');
   const main = (path) => siteUrl('main', path);
   return layout(c, {
@@ -55,6 +56,7 @@ export function adminPage(c, { pending, bands, comments, fanNames, fanCount, not
         <ul>
           <li><a href="#pending" aria-current="page">Pending registrations <span class="count">${pending.length}</span></a></li>
           <li><a href="#bands">Bands</a></li>
+          <li><a href="#recordings">Reported recordings <span class="count">${reports.length}</span></a></li>
           <li><a href="#comments">Recent comments</a></li>
           <li><a href="${main('/')}">&laquo; bandter.org</a></li>
         </ul>
@@ -88,6 +90,27 @@ export function adminPage(c, { pending, bands, comments, fanNames, fanCount, not
           </div>
           <p class="small">Suspending hides a band&rsquo;s blog and entries from everyone but site admins. Nothing is deleted.</p>`
         : html`<p class="empty">No bands yet.</p>`}
+
+      <h2 class="subhead" id="recordings">Reported recordings <span class="count">${reports.length}</span></h2>
+      ${reports.length
+        ? html`<div class="tablewrap">
+            <table class="datatable">
+              <thead><tr><th scope="col">When</th><th scope="col">Fan</th><th scope="col">On</th><th scope="col">Problem</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
+              <tbody>
+                ${reports.map(
+                  (report) => html`<tr>
+                    <td class="nowrap"><time datetime="${iso(report.createdAt)}">${stamp(report.createdAt)}</time></td>
+                    <td><a href="${main(`/fan-id/${report.uid}`)}">${report.fanName}</a></td>
+                    <td><a href="${main(`/${report.band}/${report.slug}#recording`)}">${report.band} / ${report.slug.slice(0, 10)}</a></td>
+                    <td>${REPORT_REASONS[report.reason]}${report.note ? html`: ${report.note}` : ''}</td>
+                    <td><form class="inline-form" method="post" action="/recordings/remove"><input type="hidden" name="band" value="${report.band}"><input type="hidden" name="slug" value="${report.slug}"><button class="btn btn--small btn--danger" type="submit">Remove recording</button></form></td>
+                  </tr>`,
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p class="small">Fans reporting that a show&rsquo;s video or audio won&rsquo;t play or isn&rsquo;t that show. The band sees these too and can fix the link; removing it here takes the player off the entry.</p>`
+        : html`<p class="empty">No reports waiting.</p>`}
 
       <h2 class="subhead" id="comments">Recent comments</h2>
       ${comments.length

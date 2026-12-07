@@ -18,6 +18,7 @@ import { addToShelf } from '../src/data/shelf.js';
 import { albumSummary } from '../src/data/albums.js';
 import { albumId } from '../src/lib/albums.js';
 import { prepareFlier, storeFlier, fliersEnabled } from '../src/data/fliers.js';
+import * as recordingsDb from '../src/data/recordings.js';
 
 if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST) {
   console.error('Seeding only runs against the emulators. Start `npm run dev` first.');
@@ -148,6 +149,15 @@ async function main() {
     </svg>`;
     const prepared = await prepareFlier(new File([poster], 'rust-room.svg', { type: 'image/svg+xml' }));
     await entriesDb.setFlier('wedges', first.slug, await storeFlier('wedges', first.slug, prepared));
+  }
+
+  // A recording on the first entry, and a fan saying it's the wrong show, so
+  // the player and a problem report are there to look at. (The video is the
+  // first one ever put on YouTube; it is not, in fact, The Monitor Wedges.)
+  if (first && !first.recording) {
+    const recording = { provider: 'youtube', id: 'jNQXAC9IVRw', kind: 'video' };
+    await entriesDb.setRecording('wedges', first.slug, recording);
+    await recordingsDb.addReport({ ...first, recording }, fan, 'wrong', 'That is an elephant enclosure.');
   }
 
   // Subscriptions: fan@example.test follows two bands, so /me/feed has something in it.

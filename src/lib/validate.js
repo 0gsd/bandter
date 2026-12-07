@@ -4,6 +4,7 @@
 import { bandSlugProblem, shortlinkProblem } from './slug.js';
 import { isShowDate } from './dates.js';
 import { musicSource } from './albums.js';
+import { parseRecordingUrl } from './recordings.js';
 
 export const LIMITS = {
   bandName: 80,
@@ -21,6 +22,7 @@ export const LIMITS = {
   comment: 2000,
   suggestion: 1000,
   note: 500,
+  reportNote: 300,
 };
 
 const str = (v, max) => String(v ?? '').replace(/\r\n/g, '\n').trim().slice(0, max);
@@ -104,6 +106,14 @@ export function cleanEntry(form) {
   if (!isShowDate(values.showDate)) errors.showDate = 'Pick the date of the show.';
   if (!values.title) errors.title = 'Give the entry a title.';
   if (values.shortlink && shortlinkProblem(values.shortlink)) errors.shortlink = shortlinkProblem(values.shortlink);
+  // Optional link to a video or audio recording of the show. Same rule as the
+  // short link: blank removes it (null), a form without the field leaves it alone.
+  if (form.recordingUrl !== undefined) {
+    const link = str(form.recordingUrl, LIMITS.url);
+    const parsed = link ? parseRecordingUrl(link, form.recordingKind) : { recording: null };
+    if (parsed.error) errors.recordingUrl = parsed.error;
+    else values.recording = parsed.recording;
+  }
   return { values, errors };
 }
 
@@ -125,6 +135,16 @@ export function cleanSuggestion(form) {
   if (!body) errors.body = 'Write the suggestion first.';
   else if (body.length > LIMITS.suggestion) errors.body = `Suggestions top out at ${LIMITS.suggestion} characters.`;
   return { values: { section, body }, errors };
+}
+
+/** A fan's report of a problem with an entry's recording. */
+export function cleanRecordingReport(form) {
+  const errors = {};
+  const reason = ['broken', 'wrong'].includes(form.reason) ? form.reason : '';
+  const note = str(form.note, LIMITS.reportNote + 1);
+  if (!reason) errors.reason = 'Say what the problem is.';
+  else if (note.length > LIMITS.reportNote) errors.note = `Keep the note under ${LIMITS.reportNote} characters.`;
+  return { values: { reason, note }, errors };
 }
 
 /** Claps go from 1 to 11. */

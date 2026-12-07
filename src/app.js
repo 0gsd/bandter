@@ -10,12 +10,16 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { config, siteFromHost, siteUrl } from './config.js';
 import { loadUser, ownOriginOnly } from './auth.js';
 import { errorPage } from './views/common.js';
+import { RECORDING_FRAME_HOSTS } from './lib/recordings.js';
 import mainRoutes from './sites/main.js';
 import loginRoutes from './sites/login.js';
 import adminRoutes from './sites/admin.js';
 import bestofRoutes from './sites/bestof.js';
 
-/** Content-Security-Policy. The login site also needs Google's sign-in scripts. */
+/**
+ * Content-Security-Policy. The login site also needs Google's sign-in scripts;
+ * the main site frames the YouTube and Drive players for show recordings.
+ */
 function csp(site) {
   const self = "'self'";
   const policy = {
@@ -28,6 +32,7 @@ function csp(site) {
     'base-uri': [self],
     'form-action': [self, ...['main', 'login', 'admin', 'bestof'].map((s) => siteUrl(s, '').replace(/\/$/, ''))],
   };
+  if (site === 'main') policy['frame-src'] = [...RECORDING_FRAME_HOSTS];
   if (site === 'login') {
     policy['script-src'].push('https://www.gstatic.com', 'https://apis.google.com');
     policy['connect-src'].push('https://identitytoolkit.googleapis.com', 'https://securetoken.googleapis.com');

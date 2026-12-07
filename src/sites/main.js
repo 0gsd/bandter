@@ -18,12 +18,15 @@ import { parseSetlist } from '../lib/markdown.js';
 import { hueOf } from '../views/common.js';
 import { crowdmates, billmates, suggesters, applyMateAction, DECLINES_BEFORE_TAFLOC } from '../data/mates.js';
 import * as suggestionsDb from '../data/suggestions.js';
+import * as recordingsDb from '../data/recordings.js';
+import { recordingKey } from '../lib/recordings.js';
 import { cached } from '../lib/cache.js';
 import { defaultShortlink } from '../lib/slug.js';
 import { renderBanter } from '../lib/markdown.js';
 import { diffVersions } from '../lib/history.js';
 import {
-  cleanBandDetails, cleanRegistration, cleanEntry, cleanComment, cleanSuggestion, cleanClaps, cleanString, hasErrors,
+  cleanBandDetails, cleanRegistration, cleanEntry, cleanComment, cleanSuggestion, cleanRecordingReport, cleanClaps, cleanString,
+  hasErrors,
 } from '../lib/validate.js';
 import { errorPage } from '../views/common.js';
 import * as views from '../views/main.js';
@@ -636,6 +639,25 @@ export default function mainRoutes(app) {
     return fliersDb.prepareFlier(file);
   }
 
+  /**
+   * Apply the editor's recording link to an entry that has just been saved.
+   * `entry` is the entry as it was before. Returns '' or, when the service
+   * says other people can't play it, a warning code for the editor to show.
+   */
+  async function recordingFromForm(entry, values) {
+    const now = values.recording;
+    if (now === undefined) return '';
+    const was = entry.recording || null;
+    if (JSON.stringify(was) === JSON.stringify(now)) return '';
+    await entriesDb.setRecording(entry.band, entry.slug, now);
+    const changed = recordingKey(was) !== recordingKey(now);
+    // Reports were about the old recording.
+    if (was && changed) await recordingsDb.forgetReports(entry.band, entry.slug);
+    if (!now || !changed) return '';
+    const state = await recordingsDb.checkRecording(now);
+    return state === 'private' || state === 'gone' ? `${now.provider}-${state}` : '';
+  }
+
   app.get(`/${BAND}/new`, async (c) => {
     const loaded = await loadBand(c, { mustEdit: true });
     if (loaded instanceof Response) return loaded;
@@ -668,6 +690,8 @@ export default function mainRoutes(app) {
     const publish = form.action === 'publish';
     const entry = await entriesDb.createEntry(loaded.band.slug, c.get('user'), values, { publish });
     if (flier) await entriesDb.setFlier(entry.band, entry.slug, await fliersDb.storeFlier(entry.band, entry.slug, flier));
+    const tape = await recordingFromForm(entry, values);
+    if (tape) return c.redirect(`/${entry.band}/${entry.slug}/edit?${publish ? '' : 'saved=1&'}tape=${tape}`);
     return c.redirect(publish ? `/${entry.band}/${entry.slug}` : `/${entry.band}/${entry.slug}/edit?saved=1`);
   });
 
@@ -681,7 +705,9 @@ export default function mainRoutes(app) {
       const byDate = defaultShortlink(entry.showDate);
       if (await entriesDb.shortlinkIsFree(band.slug, byDate)) values.shortlink = byDate;
     }
-    return c.html(views.editorPage(c, { band, entry, values, errors: {}, saved: c.req.query('saved') === '1' }));
+    return c.html(views.editorPage(c, {
+      band, entry, values, errors: {}, saved: c.req.query('saved') === '1', tapeWarning: c.req.query('tape') || '',
+    }));
   });
 
   app.post(`/${BAND}/${ENTRY}/edit`, async (c) => {
@@ -716,6 +742,8 @@ export default function mainRoutes(app) {
       await entriesDb.setFlier(band.slug, entry.slug, flier ? await fliersDb.storeFlier(band.slug, entry.slug, flier) : null);
       await fliersDb.deleteFlier(band.slug, entry.slug, entry.flier);
     }
+    const tape = await recordingFromForm(entry, values);
+    if (tape) return c.redirect(`/${band.slug}/${entry.slug}/edit?${saved.status === 'published' ? '' : 'saved=1&'}tape=${tape}`);
     return c.redirect(
       saved.status === 'published' ? `/${band.slug}/${entry.slug}` : `/${band.slug}/${entry.slug}/edit?saved=1`,
     );
@@ -726,6 +754,7 @@ export default function mainRoutes(app) {
     if (loaded instanceof Response) return loaded;
     if (await entriesDb.deleteDraft(loaded.band.slug, loaded.entry.slug)) {
       await fliersDb.deleteFlier(loaded.band.slug, loaded.entry.slug, loaded.entry.flier);
+      await recordingsDb.forgetReports(loaded.band.slug, loaded.entry.slug);
     }
     return c.redirect(`/${loaded.band.slug}/drafts`);
   });
@@ -752,6 +781,11 @@ export default function mainRoutes(app) {
     const suggestions = { waiting, taflocable: await taflocableSuggesters(band, waiting), mine: [] };
     if (user && !canEdit) suggestions.mine = await suggestionsDb.mineForEntry(entry, user.uid);
 
+    // Problem reports about the recording: the band sees them all; a fan sees their own.
+    const tape = { waiting: [], mine: null };
+    if (entry.recording && canEdit) tape.waiting = (await recordingsDb.openForBand(band.slug)).filter((r) => r.slug === entry.slug);
+    else if (entry.recording && user) tape.mine = await recordingsDb.mineForEntry(entry, user.uid);
+
     // The bill: other bands on this show. Pending ones are only shown to the band itself.
     const approved = await bandsDb.listApprovedBands();
     const bySlug = new Map(approved.map((b) => [b.slug, b]));
@@ -764,7 +798,7 @@ export default function mainRoutes(app) {
     };
 
     return c.html(
-      views.entryPage(c, { band, entry, comments, myClaps, canEdit, canClap, years, neighbours, suggestions, bill, ...extra }),
+      views.entryPage(c, { band, entry, comments, myClaps, canEdit, canClap, years, neighbours, suggestions, bill, tape, ...extra }),
       status,
     );
   };
@@ -847,9 +881,11 @@ export default function mainRoutes(app) {
     const loaded = await loadBand(c, { mustEdit: true });
     if (loaded instanceof Response) return loaded;
     const { band } = loaded;
-    const [waiting, taflocdUids] = await Promise.all([suggestionsDb.openForBand(band.slug), suggesters.taflocdBy(band.slug)]);
+    const [waiting, taflocdUids, reports] = await Promise.all([
+      suggestionsDb.openForBand(band.slug), suggesters.taflocdBy(band.slug), recordingsDb.openForBand(band.slug),
+    ]);
     const [taflocable, taflocd] = await Promise.all([taflocableSuggesters(band, waiting), usersDb.getUsers(taflocdUids)]);
-    return c.html(suggestionsPage(c, { band, waiting, taflocable, taflocd, error: c.req.query('oops') || '' }));
+    return c.html(suggestionsPage(c, { band, waiting, taflocable, taflocd, reports, error: c.req.query('oops') || '' }));
   });
 
   // "TAFLOC?" on a suggester leads here first.
@@ -898,6 +934,36 @@ export default function mainRoutes(app) {
     }
     const entryPath = `/${band.slug}/${suggestion.slug}`;
     return c.redirect(form.back === entryPath ? `${entryPath}#suggestions` : `/${band.slug}/suggestions`);
+  });
+
+  /* ---------- recordings: problem reports from fans ---------- */
+
+  // "It won't play" / "it isn't this show". Any signed-in fan except the band's own admins.
+  app.post(`/${BAND}/${ENTRY}/recording/report`, async (c) => {
+    const loaded = await loadEntry(c);
+    if (loaded instanceof Response) return loaded;
+    const user = requireUser(c);
+    if (user instanceof Response) return user;
+    const { band, entry, canEdit } = loaded;
+    const here = `/${band.slug}/${entry.slug}`;
+    if (canEdit || entry.status !== 'published' || !entry.recording) return c.redirect(here);
+    const { values, errors } = cleanRecordingReport(await c.req.parseBody());
+    let problem = errors.reason || errors.note;
+    if (!problem) problem = (await recordingsDb.addReport(entry, user, values.reason, values.note)).error;
+    if (problem) return entryPage(c, loaded, { reportError: problem, reportDraft: values }, 400);
+    return c.redirect(`${here}?reported=1#recording`);
+  });
+
+  // A band admin has dealt with a report (fixed the link, or it was fine).
+  app.post(`/${BAND}/recording-reports/:id`, async (c) => {
+    const loaded = await loadBand(c, { mustEdit: true });
+    if (loaded instanceof Response) return loaded;
+    const { band } = loaded;
+    const report = await recordingsDb.clearReport(c.req.param('id'), band.slug);
+    if (!report) return c.html(errorPage(c, { status: 404 }), 404);
+    const entryPath = `/${band.slug}/${report.slug}`;
+    const back = (await c.req.parseBody()).back;
+    return c.redirect(back === entryPath ? `${entryPath}#recording` : `/${band.slug}/suggestions#recordings`);
   });
 
   /* ---------- the bill: other bands on the same show ---------- */

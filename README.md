@@ -21,7 +21,9 @@ entries on a scale of 1 to 11, and comment.
   line) and banter written in Markdown. Save as a draft or publish. Editing a published
   entry keeps every earlier version in a public history with diffs. Each entry also gets
   an editable short link such as `bandter.org/kgw/12-4-26`, and can carry the show's
-  flier, which visitors can view full size or download.
+  flier, which visitors can view full size or download, and one **recording** of the
+  show: a link to a YouTube video (unlisted is fine) or a Google Drive video or audio
+  file, played on the entry. Fans can report a recording that won't play or isn't that show.
 - **Superfans** are anyone signed in. They get a random fan name (changeable), can give
   each entry 1–11 claps and leave comments, and have a small public profile listing both.
 - **Suggestions** let a fan privately point out a fix to a setlist or banter; the band

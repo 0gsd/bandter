@@ -4,6 +4,7 @@
 import { loginUrl } from '../auth.js';
 import { stamp, iso } from '../lib/dates.js';
 import { TAFLOC_MEANS } from '../data/mates.js';
+import { recordingReportCard } from './recordings.js';
 import {
   html, layout, siteTabs, box, avatar, plural, hueOf, bandBanner, bandCrumbs,
 } from './common.js';
@@ -198,11 +199,13 @@ export function suggestionCard(band, sg, taflocable, back) {
 }
 
 /** Band admins: every suggestion waiting on any of the band's entries. */
-export function suggestionsPage(c, { band, waiting, taflocable, taflocd, error }) {
+export function suggestionsPage(c, { band, waiting, taflocable, taflocd, reports = [], error }) {
   const inbox = `/${band.slug}/suggestions`;
   // Group by entry, keeping oldest-first order.
   const byEntry = new Map();
   for (const sg of waiting) byEntry.set(sg.slug, [...(byEntry.get(sg.slug) || []), sg]);
+  const reportsByEntry = new Map();
+  for (const report of reports) reportsByEntry.set(report.slug, [...(reportsByEntry.get(report.slug) || []), report]);
 
   return layout(c, {
     title: `Suggestions — ${band.name}`,
@@ -211,7 +214,7 @@ export function suggestionsPage(c, { band, waiting, taflocable, taflocd, error }
     banner: bandBanner(band),
     strip: bandCrumbs(band, { label: 'suggestions' }),
     main: html`
-      <h1 class="pagehead">Suggestions <small>&mdash; notes from fans about your setlists and banter</small></h1>
+      <h1 class="pagehead">Suggestions <small>&mdash; notes from fans about your setlists, banter and recordings</small></h1>
       ${errorNotice(error)}
       ${waiting.length
         ? [...byEntry].map(([slug, list]) => html`
@@ -219,6 +222,14 @@ export function suggestionsPage(c, { band, waiting, taflocable, taflocd, error }
             <p class="small"><a href="/${band.slug}/${slug}/edit">Edit this entry</a> if you want to use any of these, then clear them.</p>
             <ol class="comments__list">${list.map((sg) => suggestionCard(band, sg, taflocable, inbox))}</ol>`)
         : html`<p class="empty">Nothing waiting. Either you got it all right, or nobody was listening.</p>`}
+
+      ${reports.length
+        ? html`<h2 class="subhead" id="recordings">Problems with recordings <span class="count">${reports.length}</span></h2>
+            <p class="small">Fans saying a show&rsquo;s video or audio won&rsquo;t play, or isn&rsquo;t that show. Changing or removing the link on the entry clears its reports; so does <em>Sorted</em>.</p>
+            ${[...reportsByEntry].map(([slug, list]) => html`
+              <p><strong><a href="/${band.slug}/${slug}#recording">${list[0].entryTitle}</a></strong> <span class="small">&middot; <a href="/${band.slug}/${slug}/edit">edit this entry</a></span></p>
+              <ol class="comments__list">${list.map((report) => recordingReportCard(band, report, inbox))}</ol>`)}`
+        : ''}
 
       ${taflocd.length
         ? html`<h2 class="subhead" id="taflocd">TAFLOC&rsquo;d <span class="count">${taflocd.length}</span></h2>

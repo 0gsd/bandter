@@ -15,6 +15,7 @@ import { bannersEnabled, bannerUrl, BANNER_NAMES } from '../data/banners.js';
 import { mateGrid, crowdmateControl, billmatesBox, billmateOfferBox, suggestionCard } from './mates.js';
 import { SECTIONS } from '../data/suggestions.js';
 import { shelfSection, topListsTeaser } from './albums.js';
+import { recordingPlayer, recordingField, recordingWarning, recordingTag } from './recordings.js';
 
 /* ========== shared pieces ========== */
 
@@ -64,7 +65,7 @@ function entryList(entries, { bandNames, level = 2, canEdit = false } = {}) {
         ${raw(`<${titleTag} class="entry__title">`)}<a href="${url}">${entry.title}</a>${raw(`</${titleTag}>`)}
         ${whereLine(entry)}
         ${text ? html`<div class="entry__excerpt"><p>${text}</p></div>` : ''}
-        <p class="entry__foot">posted ${stamp(entry.publishedAt)}${canEdit ? html` &middot; <a href="${url}/edit">edit this entry</a>` : ''} ${stats(entry, url)}</p>
+        <p class="entry__foot">posted ${stamp(entry.publishedAt)}${canEdit ? html` &middot; <a href="${url}/edit">edit this entry</a>` : ''} ${recordingTag(entry)} ${stats(entry, url)}</p>
       </article>`;
   });
 }
@@ -627,7 +628,7 @@ function adminBox(band, extraLinks = '') {
       ${extraLinks}
       <li><a href="/${band.slug}/new">New entry</a></li>
       <li><a href="/${band.slug}/drafts">Drafts</a></li>
-      <li><a href="/${band.slug}/suggestions">Suggestions</a></li>
+      <li><a href="/${band.slug}/suggestions">Suggestions &amp; reports</a></li>
       <li><a href="/${band.slug}/billmates">Billmates</a></li>
       <li><a href="/${band.slug}/settings">Band settings</a></li>
     </ul>`,
@@ -964,7 +965,10 @@ ${urls?.preview || entry.setlist?.trim()
   : ''}`;
 }
 
-export function entryPage(c, { band, entry, comments, myClaps, canEdit, canClap, years, neighbours, suggestions, bill, commentError, commentDraft, suggestError, suggestDraft }) {
+export function entryPage(c, {
+  band, entry, comments, myClaps, canEdit, canClap, years, neighbours, suggestions, bill, tape,
+  commentError, commentDraft, suggestError, suggestDraft, reportError, reportDraft,
+}) {
   const user = c.get('user');
   const url = `/${band.slug}/${entry.slug}`;
   const isDraft = entry.status !== 'published';
@@ -998,6 +1002,8 @@ export function entryPage(c, { band, entry, comments, myClaps, canEdit, canClap,
         ${entry.version > 1
           ? html`<p class="entry__edited">Edited ${stamp(entry.updatedAt)} &mdash; <a href="${url}/history">view history (${plural(entry.version, 'version')})</a></p>`
           : ''}
+
+        ${recordingPlayer(c, { band, entry, canEdit, tape, reportError, reportDraft })}
 
         ${setlistSheet(entry.setlist, isDraft ? null : {
           url: `${url}/setlist.png`,
@@ -1094,7 +1100,7 @@ function flierField(band, entry, error) {
     </div>`;
 }
 
-export function editorPage(c, { band, entry, values, errors, saved }) {
+export function editorPage(c, { band, entry, values, errors, saved, tapeWarning }) {
   const isNew = !entry;
   const isPublished = entry?.status === 'published';
   const url = isNew ? '' : `/${band.slug}/${entry.slug}`;
@@ -1107,6 +1113,7 @@ export function editorPage(c, { band, entry, values, errors, saved }) {
     main: html`
       <h1 class="pagehead">${isNew ? 'New entry' : isPublished ? 'Edit entry' : 'Edit draft'} <small>&mdash; one show, one entry</small></h1>
       ${saved ? html`<p class="notice notice--ok">Draft saved. Nobody can see it until you publish. <a href="${url}">Preview it</a>.</p>` : ''}
+      ${recordingWarning(tapeWarning)}
 
       <form class="form form--wide editor" method="post" action="${isNew ? `/${band.slug}/new` : `${url}/edit`}" enctype="multipart/form-data" data-md-editor data-md-preview-url="/api/preview">
         <div class="editor__row">
@@ -1127,6 +1134,8 @@ export function editorPage(c, { band, entry, values, errors, saved }) {
         })}
 
         ${fliersEnabled() ? flierField(band, entry, errors.flier) : ''}
+
+        ${recordingField(entry, values, errors.recordingUrl)}
 
         ${field({
           name: 'setlist', label: 'Setlist', type: 'textarea', value: values.setlist, error: errors.setlist, stack: true, controlClass: 'mono',
