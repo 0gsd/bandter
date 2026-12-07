@@ -2,6 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   slugify, bandSlugProblem, entrySlug, isEntrySlug, fanNameProblem, randomFanName, shortlinkProblem, defaultShortlink,
@@ -221,4 +222,13 @@ test('the calendar runs on New York time', () => {
   assert.deepEqual(today(new Date('2026-12-01T05:00:00Z')), { year: 2026, month: 12, day: 1 });
   assert.deepEqual(today(new Date('2027-01-01T04:59:00Z')), { year: 2026, month: 12, day: 31 });
   assert.deepEqual(today(new Date('2027-01-01T05:00:00Z')), { year: 2027, month: 1, day: 1 });
+});
+
+// The emulator answers any query; the real database refuses one that orders or
+// adds up on a second field unless firestore.indexes.json lists it. This one
+// was missed once and took every fan page down.
+test('the index for adding up a fan’s claps is declared', () => {
+  const { indexes } = JSON.parse(readFileSync(new URL('../../firestore.indexes.json', import.meta.url), 'utf8'));
+  const shapes = indexes.map((i) => `${i.collectionGroup}:${i.fields.map((f) => f.fieldPath).join(',')}`);
+  assert.ok(shapes.includes('claps:uid,value'), shapes.join(' | '));
 });

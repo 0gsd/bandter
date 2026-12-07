@@ -17,6 +17,10 @@ npm run deploy                 # builds from the Dockerfile and deploys to Cloud
 npx firebase deploy --only firestore --project <project-id>
 ```
 
+Do this before (or with) the deploy that needs them. The local emulator answers any
+query, so a missing index only shows up on the live site, as a 500 on the page that
+runs the query; the log line names the index and links to it.
+
 ## One-time setup for a new project
 
 Set these two first; every command below can then be pasted as it is.
